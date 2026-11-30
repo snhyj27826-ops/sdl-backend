@@ -66,6 +66,17 @@ export class ApplicationForm {
   @Prop({ required: true })
   lastName: string;
 
+  // Cyrillic spelling used on the generated documents. The typed names above
+  // are kept as entered.
+  @Prop()
+  firstNameCyrillic?: string;
+
+  @Prop()
+  fathersNameCyrillic?: string;
+
+  @Prop()
+  lastNameCyrillic?: string;
+
   @Prop({ match: /^[0-9]{13}$/ })
   embg?: string;
 

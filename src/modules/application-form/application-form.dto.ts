@@ -32,6 +32,20 @@ export class CreateApplicationDto {
   @IsNotEmpty()
   lastName: string;
 
+  // Cyrillic spelling confirmed (or corrected) by the applicant. Optional:
+  // when missing it is derived from the typed name.
+  @IsOptional()
+  @IsString()
+  firstNameCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  fathersNameCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  lastNameCyrillic?: string;
+
   @IsOptional()
   @Matches(/^[0-9]{13}$/)
   embg?: string;
@@ -99,6 +113,20 @@ export class PartyRulesPreviewDto {
   @IsOptional()
   @IsString()
   lastName?: string;
+
+  // Cyrillic spelling confirmed (or corrected) by the applicant. Optional:
+  // when missing it is derived from the typed name.
+  @IsOptional()
+  @IsString()
+  firstNameCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  fathersNameCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  lastNameCyrillic?: string;
 
   @IsOptional()
   @ValidateNested()

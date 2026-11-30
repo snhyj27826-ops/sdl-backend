@@ -6,6 +6,7 @@ import { promises as fs } from 'fs';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
 import { CreateApplicationDto } from '../application-form.dto';
+import { resolveCyrillicNames } from '../cyrillic-names';
 
 @Injectable()
 export class PdfService {
@@ -47,10 +48,11 @@ export class PdfService {
 
       const font = await pdfDoc.embedFont(fontBytes);
 
-      // Personal information
-      form.getTextField('firstName').setText(data.firstName);
-      form.getTextField('fathersName').setText(data.fathersName ?? '');
-      form.getTextField('lastName').setText(data.lastName);
+      // Personal information, in Cyrillic (the official document language)
+      const names = resolveCyrillicNames(data);
+      form.getTextField('firstName').setText(names.firstNameCyrillic);
+      form.getTextField('fathersName').setText(names.fathersNameCyrillic);
+      form.getTextField('lastName').setText(names.lastNameCyrillic);
 
       // EMБГ - each digit has its own PDF field
       const embg = data.embg ?? '';
