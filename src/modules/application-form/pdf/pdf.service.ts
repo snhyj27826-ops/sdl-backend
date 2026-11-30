@@ -6,7 +6,7 @@ import { promises as fs } from 'fs';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
 import { CreateApplicationDto } from '../application-form.dto';
-import { resolveCyrillicNames } from '../cyrillic-names';
+import { resolveCyrillicFields } from '../cyrillic-fields';
 
 @Injectable()
 export class PdfService {
@@ -48,11 +48,14 @@ export class PdfService {
 
       const font = await pdfDoc.embedFont(fontBytes);
 
-      // Personal information, in Cyrillic (the official document language)
-      const names = resolveCyrillicNames(data);
-      form.getTextField('firstName').setText(names.firstNameCyrillic);
-      form.getTextField('fathersName').setText(names.fathersNameCyrillic);
-      form.getTextField('lastName').setText(names.lastNameCyrillic);
+      // Free text is printed in Cyrillic (the official document language);
+      // email, phone and ID numbers as typed.
+      const cyrillic = resolveCyrillicFields(data);
+
+      // Personal information
+      form.getTextField('firstName').setText(cyrillic.firstNameCyrillic);
+      form.getTextField('fathersName').setText(cyrillic.fathersNameCyrillic);
+      form.getTextField('lastName').setText(cyrillic.lastNameCyrillic);
 
       // EMБГ - each digit has its own PDF field
       const embg = data.embg ?? '';
@@ -65,22 +68,22 @@ export class PdfService {
       form.getTextField('idCardNumber').setText(data.idCardNumber);
 
       // Contact / address
-      form.getTextField('address').setText(data.address);
-      form.getTextField('municipality').setText(data.municipality);
+      form.getTextField('address').setText(cyrillic.addressCyrillic);
+      form.getTextField('municipality').setText(cyrillic.municipalityCyrillic);
       form.getTextField('phone').setText(data.phoneNumber);
       form.getTextField('email').setText(data.email);
 
       // Education / employment
-      form.getTextField('education').setText(data.education);
-      form.getTextField('profession').setText(data.profession);
-      form.getTextField('employer').setText(data.employer ?? '');
-      form.getTextField('workPosition').setText(data.workPosition ?? '');
+      form.getTextField('education').setText(cyrillic.educationCyrillic);
+      form.getTextField('profession').setText(cyrillic.professionCyrillic);
+      form.getTextField('employer').setText(cyrillic.employerCyrillic);
+      form.getTextField('workPosition').setText(cyrillic.workPositionCyrillic);
       form
         .getTextField('employerCompanyName')
-        .setText(data.employerCompanyName);
+        .setText(cyrillic.employerCompanyNameCyrillic);
 
       // Name day
-      form.getTextField('nameDay').setText(data.nameDay ?? '');
+      form.getTextField('nameDay').setText(cyrillic.nameDayCyrillic);
 
       // Submission date
       form

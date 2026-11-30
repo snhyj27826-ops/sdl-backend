@@ -93,6 +93,41 @@ export class CreateApplicationDto {
   @IsString()
   nameDay?: string;
 
+  // Cyrillic versions of the fields above, confirmed (or corrected) by the
+  // applicant. Optional: when missing they are derived from the typed values.
+
+  @IsOptional()
+  @IsString()
+  addressCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  municipalityCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  educationCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  professionCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  employerCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  workPositionCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  employerCompanyNameCyrillic?: string;
+
+  @IsOptional()
+  @IsString()
+  nameDayCyrillic?: string;
+
   @ValidateNested()
   @Type(() => SignatureDto)
   handwrittenSignature: SignatureDto;

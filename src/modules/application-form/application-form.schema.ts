@@ -66,8 +66,8 @@ export class ApplicationForm {
   @Prop({ required: true })
   lastName: string;
 
-  // Cyrillic spelling used on the generated documents. The typed names above
-  // are kept as entered.
+  // Cyrillic spelling used on the generated documents. The typed values are
+  // kept as entered.
   @Prop()
   firstNameCyrillic?: string;
 
@@ -112,6 +112,32 @@ export class ApplicationForm {
 
   @Prop()
   nameDay?: string;
+
+  // Cyrillic versions of the fields above, used on the generated documents.
+
+  @Prop()
+  addressCyrillic?: string;
+
+  @Prop()
+  municipalityCyrillic?: string;
+
+  @Prop()
+  educationCyrillic?: string;
+
+  @Prop()
+  professionCyrillic?: string;
+
+  @Prop()
+  employerCyrillic?: string;
+
+  @Prop()
+  workPositionCyrillic?: string;
+
+  @Prop()
+  employerCompanyNameCyrillic?: string;
+
+  @Prop()
+  nameDayCyrillic?: string;
 
   @Prop({
     type: SignatureSchema,

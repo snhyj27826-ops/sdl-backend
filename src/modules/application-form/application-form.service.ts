@@ -13,7 +13,7 @@ import {
 import { PdfService } from './pdf/pdf.service';
 import { PartyRulesPdfService } from './party-rules-pdf/party-rules-pdf.service';
 import { CreateApplicationDto } from './application-form.dto';
-import { resolveCyrillicNames } from './cyrillic-names';
+import { resolveCyrillicFields } from './cyrillic-fields';
 
 const APPLICATION_RECIPIENT = 'info@sdl.org.mk';
 const MAX_EMAIL_ATTEMPTS = 10;
@@ -37,10 +37,10 @@ export class ApplicationFormService {
   ) {}
 
   async create(submitted: CreateApplicationDto) {
-    // The typed names are kept as entered; the Cyrillic ones go on the PDFs.
+    // The typed values are kept as entered; the Cyrillic ones go on the PDFs.
     const dto: CreateApplicationDto = {
       ...submitted,
-      ...resolveCyrillicNames(submitted),
+      ...resolveCyrillicFields(submitted),
     };
 
     // 1. Save the application. `delivery` is always set server-side so a

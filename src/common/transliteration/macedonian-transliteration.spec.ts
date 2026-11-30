@@ -4,6 +4,7 @@
  */
 
 import {
+  KNOWN_COMMON_WORDS,
   KNOWN_GIVEN_NAMES,
   KNOWN_SURNAME_STEMS,
   KNOWN_SURNAMES,
@@ -263,6 +264,47 @@ describe('Macedonian transliteration', () => {
     });
   });
 
+  describe('free-text form fields', () => {
+    const text = (input: string) =>
+      transliterateMacedonian(input, { fieldType: 'text' });
+
+    expectEach(text, [
+      ['Ul. Partizanska 12/3', 'Ул. Партизанска 12/3'],
+      ['Goce Delcev bb', 'Гоце Делчев бб'],
+      ['Blaze Koneski 4', 'Блаже Конески 4'],
+      ['Cair', 'Чаир'],
+      ['Suto Orizari', 'Шуто Оризари'],
+      ['Gjorce Petrov', 'Ѓорче Петров'],
+      ['Stip', 'Штип'],
+      ['Strumica', 'Струмица'],
+      ['Kavadarci', 'Кавадарци'],
+      ['Kisela Voda', 'Кисела Вода'],
+      ['Sredno strucno', 'Средно стручно'],
+      ['Diplomiran inzener', 'Дипломиран инженер'],
+      ['Vozac', 'Возач'],
+      ['Menadzer', 'Менаџер'],
+      ['Medicinska sestra', 'Медицинска сестра'],
+      ['ABC DOOEL Skopje', 'АБЦ ДООЕЛ Скопје'],
+      ['Bozik', 'Божиќ'],
+      ['Gjurgjovden', 'Ѓурѓовден'],
+    ]);
+
+    it('never applies surname rules', () => {
+      expect(text('Ivanic')).toBe('Иваниц');
+    });
+
+    it('reports dictionary words and leaves Cyrillic alone', () => {
+      expect(suggestAlternatives('Cair', { fieldType: 'text' })).toEqual([
+        'Цаир',
+      ]);
+      expect(text('ул. Македонија 1')).toBe('ул. Македонија 1');
+    });
+
+    it('generic mode skips the dictionaries', () => {
+      expect(transliterateMacedonian('Cair')).toBe('Цаир');
+    });
+  });
+
   describe('suggestAlternatives', () => {
     it('offers one whole-name alternative per guess', () => {
       expect(suggestAlternatives('Antic', { fieldType: 'lastName' })).toEqual([
@@ -408,6 +450,7 @@ describe('Macedonian transliteration', () => {
     it('keeps keys and values the same length (case is copied by position)', () => {
       const all = {
         ...KNOWN_GIVEN_NAMES,
+        ...KNOWN_COMMON_WORDS,
         ...KNOWN_SURNAME_STEMS,
         ...KNOWN_SURNAMES,
       };

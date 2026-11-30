@@ -1,5 +1,6 @@
 /*
- * Diacritic restoration for personal names typed on an English keyboard.
+ * Diacritic restoration for words typed on an English keyboard: personal
+ * names, plus common words of the other form fields.
  *
  * KEEP IN SYNC: this file is duplicated verbatim in
  *   sdl-frontend/src/app/shared/utils/transliteration/
@@ -115,3 +116,73 @@ export const SURNAME_SUFFIXES: readonly string[] = [
   'ov',
   'ev',
 ];
+
+/**
+ * Whole-word matches for free-text form fields ('text' field type):
+ * municipalities and places in North Macedonia, frequent street-name words,
+ * and education / occupation / company words. Only words whose correct
+ * spelling needs č, š, ž or ḱ are listed; the rest convert letter by letter
+ * (Strumica -> Струмица, Kavadarci -> Кавадарци, DOOEL -> ДООЕЛ).
+ */
+export const KNOWN_COMMON_WORDS: Readonly<Record<string, string>> = {
+  // Municipalities and places
+  aracinovo: 'aračinovo',
+  cair: 'čair',
+  caska: 'čaška',
+  cesinovo: 'češinovo',
+  cucer: 'čučer',
+  delcevo: 'delčevo',
+  gjorce: 'gjorče',
+  karpos: 'karpoš',
+  kicevo: 'kičevo',
+  kocani: 'kočani',
+  konce: 'konče',
+  krivogastani: 'krivogaštani',
+  krusevo: 'kruševo',
+  nagoricane: 'nagoričane',
+  pehcevo: 'pehčevo',
+  probistip: 'probištip',
+  radovis: 'radoviš',
+  rostusa: 'rostuša',
+  sopiste: 'sopište',
+  stip: 'štip',
+  studenicani: 'studeničani',
+  suto: 'šuto',
+  vevcani: 'vevčani',
+  vrapciste: 'vrapčište',
+  zelino: 'želino',
+  zupa: 'župa',
+  // Street-name words
+  delcev: 'delčev',
+  marsal: 'maršal',
+  sahov: 'šahov',
+  // Holidays (name day)
+  bozik: 'božiḱ',
+  // Education
+  skola: 'škola',
+  srednoskolsko: 'srednoškolsko',
+  strucen: 'stručen',
+  strucna: 'stručna',
+  strucno: 'stručno',
+  uciliste: 'učilište',
+  // Occupations and employers
+  drzaven: 'državen',
+  drzavna: 'državna',
+  drzavno: 'državno',
+  elektrotehnicar: 'elektrotehničar',
+  gotvac: 'gotvač',
+  gradezen: 'gradežen',
+  gradeznistvo: 'gradežništvo',
+  inzener: 'inžener',
+  masinski: 'mašinski',
+  masinstvo: 'mašinstvo',
+  opstina: 'opština',
+  prodavac: 'prodavač',
+  sef: 'šef',
+  sluzbenik: 'službenik',
+  tehnicar: 'tehničar',
+  ucenik: 'učenik',
+  ucitel: 'učitel',
+  vozac: 'vozač',
+  zastita: 'zaštita',
+};

@@ -11,9 +11,9 @@ import * as fontkit from '@pdf-lib/fontkit';
 import { constants, promises as fs } from 'fs';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
-import { ApplicantNames, resolveCyrillicNames } from '../cyrillic-names';
+import { ApplicantText, resolveCyrillicFields } from '../cyrillic-fields';
 
-export interface PartyRulesApplicant extends ApplicantNames {
+export interface PartyRulesApplicant extends ApplicantText {
   firstName: string;
   fathersName?: string;
   lastName: string;
@@ -199,9 +199,9 @@ export class PartyRulesPdfService implements OnModuleInit {
     }
   }
 
-  // Printed in Cyrillic; see resolveCyrillicNames.
+  // Printed in Cyrillic; see resolveCyrillicFields.
   private formatFullName(applicant: PartyRulesPreviewInput): string {
-    const names = resolveCyrillicNames(applicant);
+    const names = resolveCyrillicFields(applicant);
     return [
       names.firstNameCyrillic,
       names.fathersNameCyrillic,

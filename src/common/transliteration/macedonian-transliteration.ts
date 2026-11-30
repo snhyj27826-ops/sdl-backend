@@ -1,5 +1,6 @@
 /*
- * Latin -> Macedonian Cyrillic transliteration for personal names.
+ * Latin -> Macedonian Cyrillic transliteration for personal names and the
+ * other free-text fields of a form (addresses, municipalities, occupations).
  *
  * KEEP IN SYNC: this file is duplicated verbatim in
  *   sdl-frontend/src/app/shared/utils/transliteration/
@@ -12,8 +13,9 @@
  *
  *  1. Runs without Latin letters (already Cyrillic, digits...) are returned
  *     unchanged, so the conversion is idempotent.
- *  2. Name dictionary (first/last names only): restores diacritics lost on an
- *     English keyboard, e.g. "Zarko" -> "Žarko", "Milosevic" -> "Miloševic".
+ *  2. Dictionaries (all field types except 'generic'): restore diacritics
+ *     lost on an English keyboard, e.g. "Zarko" -> "Žarko", "Milosevic" ->
+ *     "Miloševic", and for 'text' fields "Cair" -> "Čair", "vozac" -> "vozač".
  *  3. Surname endings (last names only): Serbian-origin surnames end in -ić,
  *     which ASCII users type as -ic or -ich. "-ic"/"-ich" at the end of a
  *     surname becomes -иќ; "-icevic" becomes -ичевиќ (Jović -> Jovičević).
@@ -26,21 +28,31 @@
  */
 
 import {
+  KNOWN_COMMON_WORDS,
   KNOWN_GIVEN_NAMES,
   KNOWN_SURNAME_STEMS,
   KNOWN_SURNAMES,
   SURNAME_SUFFIXES,
 } from './macedonian-name-dictionary';
 
-export type NameFieldType = 'firstName' | 'lastName' | 'fullName' | 'generic';
+export type TransliterationFieldType =
+  | 'firstName'
+  | 'lastName'
+  | 'fullName'
+  | 'text'
+  | 'generic';
 
 export interface TransliterationOptions {
   /**
-   * What the text represents. Only 'lastName' (and the last word of a
-   * 'fullName') gets surname rules; 'generic' (the default) skips the name
-   * dictionary too.
+   * What the text represents:
+   *  - 'firstName': given-name dictionary.
+   *  - 'lastName': surname dictionary and the -ic/-ich surname rules.
+   *  - 'fullName': the last word is a lastName, the others firstNames.
+   *  - 'text': free text in a form (address, municipality, occupation...):
+   *    common-word and given-name dictionaries, no surname rules.
+   *  - 'generic' (default): letter mapping only.
    */
-  fieldType?: NameFieldType;
+  fieldType?: TransliterationFieldType;
   /**
    * true (default): keep the capitalisation as typed.
    * false: normalise every name part to "Title" case (БОЈАН / бојан -> Бојан).
@@ -54,11 +66,12 @@ export interface TransliterationOptions {
    */
   ambiguousMappings?: Record<string, string>;
   /**
-   * Extra whole-word name corrections, keyed by lowercase ASCII as typed.
-   * The value may be Latin with diacritics or Cyrillic ({ goce: 'Гоце' }).
+   * Extra whole-word corrections (names or other words), keyed by lowercase
+   * ASCII as typed. Applied to every field type except 'generic'. The value
+   * may be Latin with diacritics or Cyrillic ({ goce: 'Гоце' }).
    */
   knownNames?: Record<string, string>;
-  /** Use the built-in name dictionary (default true). */
+  /** Use the built-in name and common-word dictionaries (default true). */
   useNameDictionary?: boolean;
   /** Apply the -ic/-ich surname rules to last names (default true). */
   applySurnameRules?: boolean;
@@ -87,7 +100,7 @@ export interface TransliterationResult {
   ambiguities: TransliterationAmbiguity[];
 }
 
-type WordMode = 'firstName' | 'lastName' | 'generic';
+type WordMode = 'firstName' | 'lastName' | 'text' | 'generic';
 
 /*
  * Standard Macedonian / Serbo-Croatian Latin, Macedonian romanisation
@@ -175,6 +188,7 @@ interface Context {
   customNames: Map<string, string>;
   givenNames: Map<string, string>;
   surnames: Map<string, string>;
+  commonWords: Map<string, string>;
   useNameDictionary: boolean;
   applySurnameRules: boolean;
   ambiguities: TransliterationAmbiguity[];
@@ -339,6 +353,7 @@ function createContext(text: string, options: TransliterationOptions): Context {
   const useNameDictionary = options.useNameDictionary !== false;
   const builtInGiven = useNameDictionary ? KNOWN_GIVEN_NAMES : {};
   const builtInSurnames = useNameDictionary ? KNOWN_SURNAMES : {};
+  const builtInWords = useNameDictionary ? KNOWN_COMMON_WORDS : {};
 
   return {
     mappings,
@@ -349,6 +364,11 @@ function createContext(text: string, options: TransliterationOptions): Context {
     hasDiacritics: DIACRITIC_INPUT.test(text),
     customNames: custom,
     givenNames: new Map(Object.entries(builtInGiven)),
+    // Free text often names people (streets, saints, companies).
+    commonWords: new Map([
+      ...Object.entries(builtInGiven),
+      ...Object.entries(builtInWords),
+    ]),
     surnames: new Map([
       ...Object.entries(builtInGiven),
       ...Object.entries(builtInSurnames),
@@ -420,7 +440,12 @@ function restoreKnownName(
     return { latin: matchCase(run, custom), guessed: false };
   }
 
-  const words = mode === 'lastName' ? context.surnames : context.givenNames;
+  const words =
+    mode === 'lastName'
+      ? context.surnames
+      : mode === 'text'
+        ? context.commonWords
+        : context.givenNames;
   const whole = words.get(lower);
   if (whole !== undefined) {
     return { latin: matchCase(run, whole), guessed: true };
