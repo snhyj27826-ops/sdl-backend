@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import * as bcrypt from 'bcrypt';
 import { mockExecutionContext } from '../../test-utils/mongoose-mock';
@@ -25,10 +21,10 @@ describe('AuthService', () => {
   });
 
   describe('validateUser', () => {
-    it('throws NotFound when the email is unknown', async () => {
+    it('rejects an unknown email as invalid credentials', async () => {
       userService.findOne.mockResolvedValue(null);
       await expect(service.validateUser('a@b.c', 'pw')).rejects.toThrow(
-        NotFoundException,
+        new UnauthorizedException('Invalid email or password'),
       );
     });
 
@@ -44,16 +40,19 @@ describe('AuthService', () => {
       expect(user).toEqual({ email: 'a@b.c', role: 'user' });
     });
 
-    it('returns undefined when the password does not match', async () => {
+    it('rejects a wrong password the same way as an unknown email', async () => {
       const hash = await bcrypt.hash('secret', 4);
       userService.findOne.mockResolvedValue({
         password: hash,
         toObject: jest.fn(),
       });
 
-      await expect(
-        service.validateUser('a@b.c', 'wrong'),
-      ).resolves.toBeUndefined();
+      await expect(service.validateUser('a@b.c', 'wrong')).rejects.toThrow(
+        new UnauthorizedException('Invalid email or password'),
+      );
+      await expect(service.validateUser('a@b.c', undefined)).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 
@@ -97,6 +96,24 @@ describe('AuthService', () => {
         password: 'x',
       });
     });
+
+    it('ignores a role sent in the request', async () => {
+      userService.findOne.mockResolvedValue(null);
+      userService.create.mockResolvedValue({ email: 'a@b.c', _id: 'id1' });
+
+      await service.register({
+        email: 'a@b.c',
+        password: 'x',
+        firstName: 'A',
+        role: 'membership_admin',
+      });
+
+      expect(userService.create).toHaveBeenCalledWith({
+        email: 'a@b.c',
+        password: 'x',
+        firstName: 'A',
+      });
+    });
   });
 });
 
@@ -106,7 +123,15 @@ describe('AuthController', () => {
     validateUser: jest.fn().mockResolvedValue({ email: 'a@b.c' }),
     login: jest.fn().mockResolvedValue({ accessToken: 'l' }),
   };
-  const controller = new AuthController(authService as never);
+  const twoFactorService = {
+    challenge: jest.fn().mockResolvedValue({ twoFactorRequired: true }),
+    setup: jest.fn().mockResolvedValue('setup'),
+    verify: jest.fn().mockResolvedValue({ accessToken: 'v' }),
+  };
+  const controller = new AuthController(
+    authService as never,
+    twoFactorService as never,
+  );
 
   it('register delegates to the service', async () => {
     await expect(
@@ -120,6 +145,28 @@ describe('AuthController', () => {
     ).resolves.toEqual({ accessToken: 'l' });
     expect(authService.validateUser).toHaveBeenCalledWith('a@b.c', 'x');
     expect(authService.login).toHaveBeenCalledWith({ email: 'a@b.c' });
+  });
+
+  it('asks membership admins for a code instead of logging them in', async () => {
+    const admin = { _id: 'id1', email: 'a@b.c', role: 'membership_admin' };
+    authService.validateUser.mockResolvedValueOnce(admin);
+    authService.login.mockClear();
+
+    await expect(
+      controller.login({ email: 'a@b.c', password: 'x' }),
+    ).resolves.toEqual({ twoFactorRequired: true });
+    expect(twoFactorService.challenge).toHaveBeenCalledWith(admin);
+    expect(authService.login).not.toHaveBeenCalled();
+  });
+
+  it('delegates the two-factor steps', async () => {
+    await expect(
+      controller.setupTwoFactor({ challengeToken: 't' }),
+    ).resolves.toBe('setup');
+    await expect(
+      controller.verifyTwoFactor({ challengeToken: 't', code: '123456' }),
+    ).resolves.toEqual({ accessToken: 'v' });
+    expect(twoFactorService.verify).toHaveBeenCalledWith('t', '123456');
   });
 
   it('profile returns the request user', async () => {
@@ -146,6 +193,17 @@ describe('JwtStrategy', () => {
   it('returns null when the user no longer exists', async () => {
     userService.findOne.mockResolvedValue(null);
     await expect(strategy.validate({ username: 'a@b.c' })).resolves.toBeNull();
+  });
+
+  it('rejects tokens that are not login tokens', async () => {
+    userService.findOne.mockClear();
+    await expect(
+      strategy.validate({ sub: 'id1', purpose: 'two-factor' }),
+    ).resolves.toBeNull();
+    await expect(
+      strategy.validate({ username: 'a@b.c', purpose: 'two-factor' }),
+    ).resolves.toBeNull();
+    expect(userService.findOne).not.toHaveBeenCalled();
   });
 
   it('maps the payload to the request user', async () => {

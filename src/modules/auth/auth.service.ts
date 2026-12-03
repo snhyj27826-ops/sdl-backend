@@ -1,4 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { UserService } from '../user/user.service';
 import { JwtService } from '@nestjs/jwt';
 import { User } from '../user/user.schema';
@@ -13,18 +17,15 @@ export class AuthService {
 
   async validateUser(email: string, password: string): Promise<User> {
     const user = await this.userService.findOne(email);
-    if (!user) {
-      throw new NotFoundException(`User with email ${email} not found`);
+    // Same answer for an unknown email and a wrong password, so the login form
+    // cannot be used to find out which addresses have accounts.
+    if (!user || !(await bcrypt.compare(password ?? '', user.password))) {
+      throw new UnauthorizedException('Invalid email or password');
     }
 
-    if (await bcrypt.compare(password, user.password)) {
-      const validatedUser = user.toObject();
-      delete validatedUser.password;
-      return validatedUser;
-      // return user;
-    }
-
-    return;
+    const validatedUser = user.toObject();
+    delete validatedUser.password;
+    return validatedUser;
   }
 
   async login(user: any) {
@@ -39,14 +40,21 @@ export class AuthService {
     };
   }
 
-  async register(
-    registerDto: any,
-  ): Promise<{ accessToken: string }> {
+  async register(registerDto: any): Promise<{ accessToken: string }> {
     const existingUser = await this.userService.findOne(registerDto.email);
     if (existingUser) {
       throw new ConflictException('Email already exists');
     }
-    const user = await this.userService.create(registerDto);
+    // Only these fields come from the request. Anything else, the role in
+    // particular, is ignored, so registering never grants admin access.
+    const { email, password, firstName, lastName, nationality } = registerDto;
+    const user = await this.userService.create({
+      email,
+      password,
+      firstName,
+      lastName,
+      nationality,
+    });
     return this.login(user);
   }
 }

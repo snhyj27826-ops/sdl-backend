@@ -3,6 +3,36 @@ import { Document } from 'mongoose';
 
 export type UserDocument = User & Document;
 
+// Authenticator-app (TOTP) sign-in. The secrets are never loaded unless a
+// query asks for them with select('+twoFactor.secret').
+@Schema({ _id: false })
+export class TwoFactor {
+  @Prop({ default: false })
+  enabled: boolean;
+
+  @Prop({ select: false })
+  secret?: string;
+
+  // Generated during setup; becomes `secret` once the first code is right.
+  @Prop({ select: false })
+  pendingSecret?: string;
+
+  // Time step of the last accepted code, so a code cannot be used twice.
+  @Prop()
+  lastUsedStep?: number;
+
+  @Prop({ default: 0 })
+  failedAttempts: number;
+
+  @Prop()
+  lockedUntil?: Date;
+
+  @Prop()
+  enabledAt?: Date;
+}
+
+export const TwoFactorSchema = SchemaFactory.createForClass(TwoFactor);
+
 @Schema()
 export class User {
   @Prop({
@@ -28,6 +58,21 @@ export class User {
 
   @Prop({ default: 'user' })
   role: string;
+
+  // Profile of a membership admin, edited by themselves in sdl-admin.
+  @Prop()
+  phoneNumber?: string;
+
+  // Position in the party, e.g. "Претседател на ОО Куманово".
+  @Prop()
+  partyRole?: string;
+
+  // Municipalities the admin is responsible for.
+  @Prop({ type: [String], default: undefined })
+  municipalities?: string[];
+
+  @Prop({ type: TwoFactorSchema, default: () => ({}) })
+  twoFactor: TwoFactor;
 
   @Prop({ default: Date.now() })
   createdAt: Date;

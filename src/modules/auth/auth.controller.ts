@@ -2,12 +2,17 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Post,
   Request,
   UseGuards,
+  ValidationPipe,
 } from '@nestjs/common';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { Role } from './roles.enum';
+import { TwoFactorService } from './two-factor.service';
 
 class LoginDto {
   email: string;
@@ -22,9 +27,30 @@ class RegisterDto {
   nationality?: string;
 }
 
+class TwoFactorSetupDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  challengeToken: string;
+}
+
+class TwoFactorVerifyDto extends TwoFactorSetupDto {
+  @IsString()
+  @MaxLength(20)
+  code: string;
+}
+
+const validate = new ValidationPipe({
+  whitelist: true,
+  forbidNonWhitelisted: true,
+});
+
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly twoFactorService: TwoFactorService,
+  ) {}
 
   @Post('register')
   async register(
@@ -40,7 +66,27 @@ export class AuthController {
       loginDto.password,
     );
 
+    // Membership admins see personal data, so they also need a code from
+    // their authenticator app. The password alone only gets a challenge.
+    if (user.role === Role.MembershipAdmin) {
+      // validateUser returns the plain document, which includes _id.
+      return this.twoFactorService.challenge(
+        user as typeof user & { _id: string },
+      );
+    }
     return this.authService.login(user);
+  }
+
+  @Post('2fa/setup')
+  @HttpCode(200)
+  setupTwoFactor(@Body(validate) dto: TwoFactorSetupDto) {
+    return this.twoFactorService.setup(dto.challengeToken);
+  }
+
+  @Post('2fa/verify')
+  @HttpCode(200)
+  verifyTwoFactor(@Body(validate) dto: TwoFactorVerifyDto) {
+    return this.twoFactorService.verify(dto.challengeToken, dto.code);
   }
 
   @Get('/profile')

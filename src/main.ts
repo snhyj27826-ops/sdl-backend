@@ -35,6 +35,31 @@ async function bootstrap() {
       },
     }),
   );
+  // Application PDFs and scanned forms contain personal data. They are only
+  // served through the admin endpoints, never as public static files.
+  app.use('/uploads/applications', (_req, res) => {
+    res.status(404).end();
+  });
+  app.use(
+    '/api/auth/login',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 20,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { message: 'Too many login attempts. Please try again later.' },
+    }),
+  );
+  app.use(
+    '/api/auth/2fa',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { message: 'Too many attempts. Please try again later.' },
+    }),
+  );
   app.enableCors();
   app.setGlobalPrefix('api');
   app.useGlobalInterceptors(new LoggingInterceptor());

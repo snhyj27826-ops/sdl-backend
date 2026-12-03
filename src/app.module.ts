@@ -12,6 +12,8 @@ import { UPLOADS_DIR } from './common/paths';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { ApplicationFormModule } from './modules/application-form/application-form.module';
 import { ContactModule } from './modules/contact/contact.module';
+import { mongoConfig } from './common/mongo-config';
+import { MembershipModule } from './modules/membership/membership.module';
 
 @Module({
   imports: [
@@ -25,20 +27,7 @@ import { ContactModule } from './modules/contact/contact.module';
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: async (configService: ConfigService) => {
-        const isProduction =
-          configService.get<string>('NODE_ENV') === 'production';
-
-        return {
-          uri: isProduction
-            ? configService.getOrThrow<string>('MONGO_URI')
-            : configService.get<string>(
-                'MONGO_URI_LOCAL',
-                'mongodb://localhost:27017',
-              ),
-          dbName: configService.get<string>('DB_NAME'),
-        };
-      },
+      useFactory: mongoConfig,
     }),
     AuthModule,
     UserModule,
@@ -46,6 +35,7 @@ import { ContactModule } from './modules/contact/contact.module';
     ContentAdminModule,
     ApplicationFormModule,
     ContactModule,
+    MembershipModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -18,6 +18,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
+    // Only login tokens: they name the user and have no special purpose.
+    if (!payload?.username || payload.purpose) {
+      return null;
+    }
     const user = await this.userService.findOne(payload.username);
     if (!user) {
       return null;
