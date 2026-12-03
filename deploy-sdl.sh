@@ -8,9 +8,11 @@ export SDL_VPS_HOST="${SDL_VPS_HOST:-sdl-vps}"
 export SDL_FRONTEND_DIR="${SDL_FRONTEND_DIR:-$HOME/Workspace/sdl-frontend}"
 export SDL_BACKEND_DIR="${SDL_BACKEND_DIR:-$HOME/sdl-backend}"
 export SDL_NEWS_DIR="${SDL_NEWS_DIR:-$HOME/Workspace/sdl-news}"
+export SDL_ADMIN_DIR="${SDL_ADMIN_DIR:-$HOME/Workspace/sdl-admin}"
 
 SDL_FRONTEND_REMOTE="/var/www/html/frontend"
 SDL_DEV_FRONTEND_REMOTE="/var/www/internal-dev.sdl.org.mk"
+SDL_ADMIN_REMOTE="/var/www/sdl-admin"
 SDL_BACKEND_REMOTE="/var/www/sdl-backend"
 SDL_UPLOAD_REMOTE="/var/www/sdl/uploads"
 SDL_ASSETS_REMOTE="/var/www/sdl/sdl-backend/assets"
@@ -123,6 +125,54 @@ sdl-deploy-dev() {
 
   echo "Dev frontend deployed. Test https://internal-dev.sdl.org.mk"
   echo "The existing NestJS API and Strapi CMS are shared."
+}
+
+sdl-test-admin() {
+  if [[ ! -d "$SDL_ADMIN_DIR" ]]; then
+    echo "Admin project not found: $SDL_ADMIN_DIR" >&2
+    return 1
+  fi
+
+  echo "Running admin tests..."
+  (cd "$SDL_ADMIN_DIR" && npm run test:ci) || {
+    echo "Admin tests failed. Deployment aborted." >&2
+    return 1
+  }
+}
+
+# Deploy membership admin: https://admin.sdl.org.mk
+# Static Angular build; /api is proxied to the shared NestJS backend by Nginx.
+sdl-deploy-admin() {
+  sdl-test-admin || return
+
+  echo "Building Angular admin..."
+  (cd "$SDL_ADMIN_DIR" && npm run build) || return
+
+  if [[ ! -f "$SDL_ADMIN_DIR/dist/sdl-admin/browser/index.html" ]]; then
+    echo "Build output not found: dist/sdl-admin/browser/index.html" >&2
+    return 1
+  fi
+
+  local stamp
+  stamp="$(date +%Y-%m-%d-%H%M%S)"
+
+  echo "Backing up admin directory on VPS..."
+  ssh "$SDL_VPS_HOST" \
+    "mkdir -p '$SDL_ADMIN_REMOTE'
+     if [ -n \"\$(ls -A '$SDL_ADMIN_REMOTE')\" ]; then
+       cp -a '$SDL_ADMIN_REMOTE' '${SDL_ADMIN_REMOTE}.backup-${stamp}'
+     fi" || return
+
+  # --delete removes old hashed bundles so stale chunks don't pile up.
+  echo "Uploading admin..."
+  rsync -az --delete \
+    "$SDL_ADMIN_DIR"/dist/sdl-admin/browser/ \
+    "$SDL_VPS_HOST:$SDL_ADMIN_REMOTE/" || return
+
+  ssh "$SDL_VPS_HOST" \
+    "chown -R www-data:www-data '$SDL_ADMIN_REMOTE'" || return
+
+  echo "Admin deployed. Test https://admin.sdl.org.mk"
 }
 
 # Deploy CMS: https://cms.sdl.org.mk
@@ -368,9 +418,11 @@ SDL deployment commands:
   sdl-deploy-frontend      Test, build and deploy the PRODUCTION frontend
   sdl-deploy-cms           Deploy and restart the Strapi CMS
   sdl-deploy-backend       Test, build, deploy and restart the NestJS backend
+  sdl-deploy-admin         Test, build and deploy the membership admin
 
   sdl-test-frontend        Run frontend tests with coverage
   sdl-test-backend         Run backend tests with coverage
+  sdl-test-admin           Run admin tests
 
   sdl-upload-timeline      Upload timeline images
   sdl-upload-members       Upload member images
@@ -395,6 +447,7 @@ alias sdlssh='sdl-vps'
 alias sdlfe='sdl-deploy-frontend'
 alias sdlbe='sdl-deploy-backend'
 alias sdldev='sdl-deploy-dev'
+alias sdladmin='sdl-deploy-admin'
 alias sdltimeline='sdl-upload-timeline'
 alias sdlmembers='sdl-upload-members'
 alias sdlapplications='sdl-upload-applications'
