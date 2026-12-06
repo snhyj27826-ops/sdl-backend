@@ -14,6 +14,7 @@ import { ApplicationFormModule } from './modules/application-form/application-fo
 import { ContactModule } from './modules/contact/contact.module';
 import { mongoConfig } from './common/mongo-config';
 import { MembershipModule } from './modules/membership/membership.module';
+import { LinkPreviewModule } from './modules/link-preview/link-preview.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { MembershipModule } from './modules/membership/membership.module';
     ApplicationFormModule,
     ContactModule,
     MembershipModule,
+    LinkPreviewModule,
   ],
   controllers: [AppController],
   providers: [AppService],
