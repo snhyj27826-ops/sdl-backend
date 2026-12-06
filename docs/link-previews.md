@@ -27,9 +27,13 @@ How it works:
 Optional `.env` settings (defaults shown): `SITE_URL=https://sdl.org.mk`,
 `STRAPI_URL=https://cms.sdl.org.mk`.
 
-## nginx (one-time, on the server)
+## nginx (applied on the server on 2026-12-06)
 
-In the `http { }` block (e.g. `/etc/nginx/conf.d/sdl-link-preview-map.conf`):
+Production (`sdl.org.mk`) only. internal-dev shares the same backend, whose
+`SITE_URL` is sdl.org.mk, so it is left unchanged. The backup of the
+previous config is `/root/nginx-frontend.backup-20261206-130353`.
+
+`/etc/nginx/conf.d/sdl-link-preview-map.conf`:
 
 ```nginx
 map $http_user_agent $sdl_link_preview_bot {
@@ -38,8 +42,8 @@ map $http_user_agent $sdl_link_preview_bot {
 }
 ```
 
-In the website's `server { }` block, replace the existing
-`location / { try_files $uri $uri/ /index.html; }` with:
+In `/etc/nginx/sites-available/frontend`, the former
+`location / { try_files $uri $uri/ /index.html; }` became:
 
 ```nginx
 location / {
@@ -50,25 +54,27 @@ location @sdl_spa {
     if ($sdl_link_preview_bot) {
         rewrite ^ /__link-preview$uri last;
     }
-    try_files /index.html =404;
+    # Internal redirect, so the "location = /index.html" no-cache header
+    # still applies.
+    try_files $uri /index.html;
 }
 
 location ^~ /__link-preview/ {
     internal;
     proxy_pass http://127.0.0.1:3000/api/link-preview/;
+    proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_connect_timeout 3s;
     proxy_read_timeout 8s;
-    # If sdl-backend is down, crawlers still get the default tags.
+    # If sdl-backend fails, crawlers still get index.html with default tags.
     proxy_intercept_errors on;
-    error_page 500 502 503 504 = /index.html;
+    error_page 404 500 502 503 504 = /index.html;
 }
 ```
 
-Then `sudo nginx -t && sudo systemctl reload nginx`. Do the same for
-internal-dev if you want to try it there first (set `SITE_URL` on that
-backend accordingly).
+To undo: copy the backup back over the site file, delete the map file,
+then `nginx -t && systemctl reload nginx`.
 
 Check from your machine:
 
