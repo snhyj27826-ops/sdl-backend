@@ -3,12 +3,14 @@ import {
   Controller,
   Get,
   HttpCode,
+  Ip,
   Post,
   Request,
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { Role } from './roles.enum';
@@ -51,6 +53,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly twoFactorService: TwoFactorService,
+    private readonly audit: AuditService,
   ) {}
 
   @Post('register')
@@ -61,11 +64,26 @@ export class AuthController {
   }
 
   @Post('login')
-  async login(@Body() loginDto: LoginDto) {
-    const user = await this.authService.validateUser(
-      loginDto.email,
-      loginDto.password,
-    );
+  async login(@Body() loginDto: LoginDto, @Ip() ip?: string) {
+    let user: Awaited<ReturnType<AuthService['validateUser']>>;
+    try {
+      user = await this.authService.validateUser(
+        loginDto.email,
+        loginDto.password,
+      );
+    } catch (error) {
+      const staff = await this.authService.findStaff(loginDto.email);
+      if (staff) {
+        await this.audit.record({
+          area: 'sign-in',
+          action: 'wrong-password',
+          actorId: String(staff._id),
+          actorEmail: staff.email,
+          ip,
+        });
+      }
+      throw error;
+    }
 
     // Staff accounts reach personal data or the public website, so they
     // also need a code from their authenticator app. The password alone only
@@ -75,6 +93,16 @@ export class AuthController {
       return this.twoFactorService.challenge(
         user as typeof user & { _id: string },
       );
+    }
+    if (user.role === Role.Staff) {
+      const { _id } = user as typeof user & { _id: unknown };
+      await this.audit.record({
+        area: 'sign-in',
+        action: 'signed-in',
+        actorId: String(_id),
+        actorEmail: user.email,
+        ip,
+      });
     }
     return this.authService.login(user);
   }
@@ -87,8 +115,8 @@ export class AuthController {
 
   @Post('2fa/verify')
   @HttpCode(200)
-  verifyTwoFactor(@Body(validate) dto: TwoFactorVerifyDto) {
-    return this.twoFactorService.verify(dto.challengeToken, dto.code);
+  verifyTwoFactor(@Body(validate) dto: TwoFactorVerifyDto, @Ip() ip?: string) {
+    return this.twoFactorService.verify(dto.challengeToken, dto.code, ip);
   }
 
   @Get('/profile')

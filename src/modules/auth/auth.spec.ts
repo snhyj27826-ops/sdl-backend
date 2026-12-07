@@ -40,6 +40,18 @@ describe('AuthService', () => {
       expect(user).toEqual({ email: 'a@b.c', role: 'user' });
     });
 
+    it('finds staff accounts only, for logging failed sign-ins', async () => {
+      userService.findOne.mockResolvedValueOnce({ role: 'staff', email: 's' });
+      await expect(service.findStaff('s')).resolves.toMatchObject({
+        email: 's',
+      });
+      userService.findOne.mockResolvedValueOnce({ role: 'user' });
+      await expect(service.findStaff('u')).resolves.toBeNull();
+      userService.findOne.mockResolvedValueOnce(null);
+      await expect(service.findStaff('x')).resolves.toBeNull();
+      await expect(service.findStaff({ $ne: '' })).resolves.toBeNull();
+    });
+
     it('rejects a wrong password the same way as an unknown email', async () => {
       const hash = await bcrypt.hash('secret', 4);
       userService.findOne.mockResolvedValue({
@@ -122,7 +134,9 @@ describe('AuthController', () => {
     register: jest.fn().mockResolvedValue({ accessToken: 'r' }),
     validateUser: jest.fn().mockResolvedValue({ email: 'a@b.c' }),
     login: jest.fn().mockResolvedValue({ accessToken: 'l' }),
+    findStaff: jest.fn().mockResolvedValue(null),
   };
+  const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const twoFactorService = {
     challenge: jest.fn().mockResolvedValue({ twoFactorRequired: true }),
     setup: jest.fn().mockResolvedValue('setup'),
@@ -131,7 +145,9 @@ describe('AuthController', () => {
   const controller = new AuthController(
     authService as never,
     twoFactorService as never,
+    audit as never,
   );
+  beforeEach(() => audit.record.mockClear());
 
   it('register delegates to the service', async () => {
     await expect(
@@ -168,13 +184,51 @@ describe('AuthController', () => {
     process.env.NODE_ENV = 'development';
     try {
       await expect(
-        controller.login({ email: 'a@b.c', password: 'x' }),
+        controller.login({ email: 'a@b.c', password: 'x' }, '203.0.113.7'),
       ).resolves.toEqual({ accessToken: 'l' });
       expect(twoFactorService.challenge).not.toHaveBeenCalled();
+      expect(audit.record).toHaveBeenCalledWith({
+        area: 'sign-in',
+        action: 'signed-in',
+        actorId: 'id1',
+        actorEmail: 'a@b.c',
+        ip: '203.0.113.7',
+      });
     } finally {
       delete process.env.TWO_FACTOR_DISABLED;
       process.env.NODE_ENV = nodeEnv;
     }
+  });
+
+  it('logs a wrong password for a staff account only', async () => {
+    const refused = new Error('Invalid email or password');
+    authService.validateUser.mockRejectedValueOnce(refused);
+    authService.findStaff.mockResolvedValueOnce({
+      _id: 'id1',
+      email: 'ana@sdl.mk',
+    });
+    await expect(
+      controller.login({ email: 'ana@sdl.mk', password: 'x' }, '203.0.113.7'),
+    ).rejects.toBe(refused);
+    expect(audit.record).toHaveBeenCalledWith({
+      area: 'sign-in',
+      action: 'wrong-password',
+      actorId: 'id1',
+      actorEmail: 'ana@sdl.mk',
+      ip: '203.0.113.7',
+    });
+
+    audit.record.mockClear();
+    authService.validateUser.mockRejectedValueOnce(refused);
+    await expect(
+      controller.login({ email: 'someone@x.y', password: 'x' }),
+    ).rejects.toBe(refused);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('does not log website users signing in', async () => {
+    await controller.login({ email: 'a@b.c', password: 'x' });
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it('delegates the two-factor steps', async () => {
@@ -182,9 +236,16 @@ describe('AuthController', () => {
       controller.setupTwoFactor({ challengeToken: 't' }),
     ).resolves.toBe('setup');
     await expect(
-      controller.verifyTwoFactor({ challengeToken: 't', code: '123456' }),
+      controller.verifyTwoFactor(
+        { challengeToken: 't', code: '123456' },
+        '203.0.113.7',
+      ),
     ).resolves.toEqual({ accessToken: 'v' });
-    expect(twoFactorService.verify).toHaveBeenCalledWith('t', '123456');
+    expect(twoFactorService.verify).toHaveBeenCalledWith(
+      't',
+      '123456',
+      '203.0.113.7',
+    );
   });
 
   it('profile returns the request user', async () => {

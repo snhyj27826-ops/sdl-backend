@@ -23,6 +23,7 @@ import {
   AdminDocumentDto,
   UpdateAdminDocumentDto,
 } from './dto/admin-document.dto';
+import { Audited } from '../../audit/audited.decorator';
 
 // No storage option: the file is kept in memory until it is checked.
 const pdfUpload = FileInterceptor('file', {
@@ -50,6 +51,14 @@ export class DocumentsAdminController {
   }
 
   @Post()
+  @Audited({
+    area: 'documents',
+    action: 'create',
+    model: 'PublicDocument',
+    target: 'result',
+    label: (record) => (record.title as { mk?: string })?.mk,
+    values: true,
+  })
   @UseInterceptors(pdfUpload)
   create(
     @Body() dto: AdminDocumentDto,
@@ -59,6 +68,13 @@ export class DocumentsAdminController {
   }
 
   @Patch(':id')
+  @Audited({
+    area: 'documents',
+    action: 'update',
+    model: 'PublicDocument',
+    label: (record) => (record.title as { mk?: string })?.mk,
+    values: true,
+  })
   @UseInterceptors(pdfUpload)
   update(
     @Param('id') id: string,
@@ -69,6 +85,13 @@ export class DocumentsAdminController {
   }
 
   @Delete(':id')
+  @Audited({
+    area: 'documents',
+    action: 'delete',
+    model: 'PublicDocument',
+    label: (record) => (record.title as { mk?: string })?.mk,
+    values: true,
+  })
   remove(@Param('id') id: string) {
     return this.documents.remove(id);
   }

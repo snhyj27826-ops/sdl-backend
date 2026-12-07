@@ -42,6 +42,17 @@ import {
   UploadedPdf,
 } from './scans/scanned-forms.service';
 import { MemberSyncService } from './sync/member-sync.service';
+import { Audited } from '../audit/audited.decorator';
+
+// Internal bookkeeping on member records, not edited by people.
+const MEMBER_SKIP = [
+  'match',
+  'duplicateCandidates',
+  'notDuplicateOf',
+  'sources',
+];
+const memberNumber = (record: { memberNumber?: unknown }) =>
+  record.memberNumber;
 
 const SCAN_STATUSES: ScannedFormStatus[] = ['pending', 'confirmed'];
 
@@ -95,11 +106,26 @@ export class MembershipController {
   }
 
   @Post('members/sync')
+  @Audited({
+    area: 'members',
+    action: 'sync',
+    meta: ({ result }) => ({
+      imported: result?.imported,
+      failed: result?.failed,
+    }),
+  })
   runSync() {
     return this.sync.sync();
   }
 
   @Post('members')
+  @Audited({
+    area: 'members',
+    action: 'create',
+    model: 'Member',
+    target: 'result',
+    label: memberNumber,
+  })
   createMember(@Body() dto: MemberFieldsDto, @CurrentAdmin() admin: AdminUser) {
     return this.members
       .createManual(dto, admin.email)
@@ -112,6 +138,13 @@ export class MembershipController {
   }
 
   @Patch('members/:id')
+  @Audited({
+    area: 'members',
+    action: 'update',
+    model: 'Member',
+    label: memberNumber,
+    skip: MEMBER_SKIP,
+  })
   updateMember(@Param('id') id: string, @Body() dto: UpdateMemberDto) {
     return this.members.update(id, dto);
   }
@@ -122,11 +155,28 @@ export class MembershipController {
   }
 
   @Post('members/:id/merge')
+  @Audited({
+    area: 'members',
+    action: 'merge',
+    model: 'Member',
+    label: memberNumber,
+    meta: ({ result }) => ({ into: result?.memberNumber }),
+  })
   merge(@Param('id') id: string, @Body() dto: MergeMembersDto) {
     return this.members.merge(id, dto.intoId);
   }
 
   @Post('members/:id/duplicates/:otherId/dismiss')
+  @Audited({
+    area: 'members',
+    action: 'dismiss-duplicate',
+    model: 'Member',
+    label: memberNumber,
+    skip: MEMBER_SKIP,
+    meta: async ({ params, load }) => ({
+      other: (await load('Member', params.otherId))?.memberNumber as string,
+    }),
+  })
   dismissDuplicate(@Param('id') id: string, @Param('otherId') otherId: string) {
     return this.members.dismissDuplicate(id, otherId);
   }
@@ -145,6 +195,7 @@ export class MembershipController {
   // ---- Scanned paper forms ----
 
   @Post('scans')
+  @Audited({ area: 'scans', action: 'upload', target: 'result' })
   @UseInterceptors(
     // No storage option: the file is kept in memory until it is checked.
     FileInterceptor('file', {
@@ -179,6 +230,11 @@ export class MembershipController {
   }
 
   @Post('scans/:id/confirm')
+  @Audited({
+    area: 'scans',
+    action: 'confirm',
+    meta: ({ result }) => ({ member: result?.memberNumber }),
+  })
   confirmScan(
     @Param('id') id: string,
     @Body() dto: MemberFieldsDto,
@@ -188,6 +244,7 @@ export class MembershipController {
   }
 
   @Delete('scans/:id')
+  @Audited({ area: 'scans', action: 'delete' })
   deleteScan(@Param('id') id: string) {
     return this.scans.remove(id);
   }

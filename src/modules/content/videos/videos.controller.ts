@@ -21,6 +21,7 @@ import {
   UpdateVideoDto,
 } from './dto/video.dto';
 import { VideosService } from './videos.service';
+import { Audited } from '../../audit/audited.decorator';
 
 const validate = new ValidationPipe({
   transform: true,
@@ -54,16 +55,38 @@ export class VideosAdminController {
   }
 
   @Post()
+  @Audited({
+    area: 'videos',
+    action: 'create',
+    model: 'Video',
+    target: 'result',
+    label: (record) => record.title,
+    values: true,
+  })
   create(@Body() dto: CreateVideoDto) {
     return this.videos.create(dto);
   }
 
   @Patch(':id')
+  @Audited({
+    area: 'videos',
+    action: 'update',
+    model: 'Video',
+    label: (record) => record.title,
+    values: true,
+  })
   update(@Param('id') id: string, @Body() dto: UpdateVideoDto) {
     return this.videos.update(id, dto);
   }
 
   @Delete(':id')
+  @Audited({
+    area: 'videos',
+    action: 'delete',
+    model: 'Video',
+    label: (record) => record.title,
+    values: true,
+  })
   remove(@Param('id') id: string) {
     return this.videos.remove(id);
   }
