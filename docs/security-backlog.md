@@ -76,21 +76,24 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 
 ## High
 
-- [ ] **nginx security headers.** nginx serves `/uploads/*`, the website and
-      sdl-admin itself, so the helmet headers never reach them. A response
-      today has no `nosniff` and no frame protection, and nginx announces
-      its version (`Server: nginx/1.24.0`).
-  - Add `server_tokens off;` in the `http` block.
-  - In the `frontend`, `internal-dev.sdl.org.mk` and `admin.sdl.org.mk`
-    sites, add:
-    `add_header X-Content-Type-Options nosniff always;`,
-    `add_header Referrer-Policy strict-origin-when-cross-origin always;`
-    and `add_header Strict-Transport-Security "max-age=31536000" always;`.
-  - For sdl-admin, also add `add_header X-Frame-Options DENY always;`.
-  - For the website, use `SAMEORIGIN`, because the party-rules dialog
-    shows a PDF in a frame.
-  - Note: an `add_header` inside a `location` block replaces the server-level
-    ones, so repeat them there. Test with `nginx -t`, then reload.
+- [ ] **nginx security headers.** Ready, and waiting for the server: run
+      `deploy/nginx/apply.sh` there (see `deploy/nginx/README.md`).
+      nginx serves `/uploads/*`, the website and sdl-admin itself, so the
+      helmet headers never reach them. A response today has no `nosniff`
+      and no frame protection, and nginx announces its version
+      (`Server: nginx/1.24.0`).
+  - The three site configs are now versioned in `deploy/nginx/`, with
+    shared header snippets that every location with its own `add_header`
+    includes again.
+  - Every site: `nosniff`, HSTS (without `includeSubDomains`) and a
+    `Permissions-Policy`. Website: `SAMEORIGIN` and
+    `strict-origin-when-cross-origin`. sdl-admin: `DENY` and `no-referrer`.
+  - `/api` hides the backend's copies, so each header arrives once. That
+    also drops helmet's `includeSubDomains`, which would have bound every
+    sdl.org.mk subdomain to HTTPS.
+  - `server_tokens off;` hides the version.
+  - Tested with nginx 1.24 in docker: `nginx -t` passes, and every location
+    on all three sites sends the headers.
 
 ## Medium
 
@@ -108,6 +111,11 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
       or application PDF.
 
 ## Low
+
+- [ ] **Website Content-Security-Policy.** The website and sdl-admin pages
+      have no CSP; only `/api` responses do. A CSP for the Angular apps needs
+      testing against YouTube embeds, Google Fonts and the inline styles
+      Angular adds. Start with `Content-Security-Policy-Report-Only`.
 
 - [ ] **Sign-out does not revoke the token.** It stays valid for up to 10
       minutes. Add a `tokenVersion` on the user that `JwtStrategy` compares,
