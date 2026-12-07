@@ -52,6 +52,15 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
   - Website content: the old and new values.
   - Entries are deleted after 2 years.
   - A test fails if an admin endpoint that changes data has no `@Audited`.
+- 2026-12-07: nginx security headers, live since 19:09. The site configs are
+  versioned in `deploy/nginx/` and applied with `apply.sh`.
+  - Every response from the website, internal-dev and sdl-admin, including
+    `/uploads`, now has `nosniff`, HSTS (without `includeSubDomains`) and a
+    `Permissions-Policy`.
+  - Website: `SAMEORIGIN` and `strict-origin-when-cross-origin`. sdl-admin:
+    `DENY`, `no-referrer` and `noindex`.
+  - `/api` sends each header once; the backend's CSP passes through.
+  - nginx no longer shows its version.
 
 ## Check on the server now
 
@@ -76,24 +85,7 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 
 ## High
 
-- [ ] **nginx security headers.** Ready, and waiting for the server: run
-      `deploy/nginx/apply.sh` there (see `deploy/nginx/README.md`).
-      nginx serves `/uploads/*`, the website and sdl-admin itself, so the
-      helmet headers never reach them. A response today has no `nosniff`
-      and no frame protection, and nginx announces its version
-      (`Server: nginx/1.24.0`).
-  - The three site configs are now versioned in `deploy/nginx/`, with
-    shared header snippets that every location with its own `add_header`
-    includes again.
-  - Every site: `nosniff`, HSTS (without `includeSubDomains`) and a
-    `Permissions-Policy`. Website: `SAMEORIGIN` and
-    `strict-origin-when-cross-origin`. sdl-admin: `DENY` and `no-referrer`.
-  - `/api` hides the backend's copies, so each header arrives once. That
-    also drops helmet's `includeSubDomains`, which would have bound every
-    sdl.org.mk subdomain to HTTPS.
-  - `server_tokens off;` hides the version.
-  - Tested with nginx 1.24 in docker: `nginx -t` passes, and every location
-    on all three sites sends the headers.
+Nothing open.
 
 ## Medium
 
