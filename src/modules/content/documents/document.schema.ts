@@ -51,4 +51,5 @@ export class PublicDocument {
   isPublished: boolean;
 }
 
-export const PublicDocumentSchema = SchemaFactory.createForClass(PublicDocument);
+export const PublicDocumentSchema =
+  SchemaFactory.createForClass(PublicDocument);

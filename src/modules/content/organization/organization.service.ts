@@ -46,7 +46,9 @@ export class OrganizationService {
       .exec();
 
     if (!member) {
-      throw new NotFoundException(`No member found for ${id ? `id "${id}"` : `category "${category}"`}`);
+      throw new NotFoundException(
+        `No member found for ${id ? `id "${id}"` : `category "${category}"`}`,
+      );
     }
 
     return {

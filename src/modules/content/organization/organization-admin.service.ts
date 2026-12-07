@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
@@ -13,6 +15,7 @@ import {
 import {
   assertPhoto,
   deletePhoto,
+  PHOTO_FILES,
   savePhoto,
   UploadedPhoto,
 } from './member-photos';
@@ -36,11 +39,24 @@ const SUFFIX = { mk: 'Mk', sr: 'Sr', en: 'En' } as const;
 // The party's officials on the website's About pages, managed in sdl-admin
 // by staff with the `organization` permission.
 @Injectable()
-export class OrganizationAdminService {
+export class OrganizationAdminService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(OrganizationAdminService.name);
+
   constructor(
     @InjectModel(OrganizationMember.name)
     private readonly members: Model<OrganizationMember>,
   ) {}
+
+  // Files of content hidden before hidden files were kept apart move once,
+  // at the first start; after that nothing is out of place.
+  async onApplicationBootstrap() {
+    const moved = await this.placeFiles().catch((error: Error) => {
+      this.logger.error('Moving official photos failed', error.stack);
+      return 0;
+    });
+    if (moved)
+      this.logger.log(`Moved ${moved} official photos to match visibility`);
+  }
 
   async findAll(): Promise<AdminOrganizationMemberView[]> {
     const docs = await this.members
@@ -56,13 +72,16 @@ export class OrganizationAdminService {
     photo: UploadedPhoto | undefined,
   ): Promise<AdminOrganizationMemberView> {
     if (photo) assertPhoto(photo);
-    const path = photo ? await savePhoto(photo, dto.fullNameEn) : undefined;
+    const isPublished = dto.isPublished ?? true;
+    const path = photo
+      ? await savePhoto(photo, dto.fullNameEn, !isPublished)
+      : undefined;
     try {
       const doc = await this.members.create({
         ...localized(dto),
         category: dto.category,
         sortOrder: dto.sortOrder,
-        isPublished: dto.isPublished ?? true,
+        isPublished,
         ...(path ? { photo: path } : {}),
       });
       return toView(doc.toObject());
@@ -73,7 +92,8 @@ export class OrganizationAdminService {
   }
 
   // A new photo replaces the old one, which is then deleted unless another
-  // member still uses it.
+  // member still uses it. Hiding an official moves the photo out of the
+  // public folder; publishing moves it back.
   async update(
     id: string,
     dto: UpdateAdminOrganizationMemberDto,
@@ -96,9 +116,16 @@ export class OrganizationAdminService {
     if (dto.sortOrder !== undefined) set.sortOrder = dto.sortOrder;
     if (dto.isPublished !== undefined) set.isPublished = dto.isPublished;
 
+    const published = dto.isPublished ?? existing.isPublished ?? true;
     const newPath = photo
-      ? await savePhoto(photo, dto.fullNameEn ?? existing.fullName.en)
-      : null;
+      ? await savePhoto(
+          photo,
+          dto.fullNameEn ?? existing.fullName.en,
+          !published,
+        )
+      : dto.removePhoto
+        ? null
+        : await PHOTO_FILES.copyTo(existing.photo, published);
     const update: Record<string, unknown> = { $set: set };
     if (newPath) set.photo = newPath;
     else if (dto.removePhoto) update.$unset = { photo: 1 };
@@ -120,6 +147,31 @@ export class OrganizationAdminService {
       await this.deleteIfUnused(existing.photo);
     }
     return toView(updated);
+  }
+
+  // The photo for sdl-admin, also while the official is hidden.
+  async photo(id: string) {
+    return PHOTO_FILES.stream((await this.load(id)).photo);
+  }
+
+  // Moves photos of officials whose visibility does not match where the
+  // photo is. Returns how many moved.
+  async placeFiles(): Promise<number> {
+    let moved = 0;
+    for (const member of await this.members.find().lean().exec()) {
+      const newPath = await PHOTO_FILES.copyTo(
+        member.photo,
+        member.isPublished ?? true,
+      );
+      if (!newPath) continue;
+      await this.members.updateOne(
+        { _id: member._id },
+        { $set: { photo: newPath } },
+      );
+      await this.deleteIfUnused(member.photo!);
+      moved++;
+    }
+    return moved;
   }
 
   async remove(id: string): Promise<{ deleted: true }> {

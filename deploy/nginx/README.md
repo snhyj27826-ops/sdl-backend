@@ -32,6 +32,13 @@ and is not managed here; see `docs/link-previews.md`.
 An `add_header` inside a `location` drops every server-level `add_header`.
 So each location with its own `add_header` includes the site's snippet again.
 
+## Folders that are never public
+
+`/uploads/applications/` (membership applications and paper scans) and
+`/uploads/hidden/` (files of website content that is hidden) answer 404 on
+the website and internal-dev. sdl-backend serves them only to signed-in
+staff.
+
 ## Apply
 
 ```bash

@@ -14,6 +14,7 @@ import {
   UpdateAdminOrganizationMemberDto,
 } from './dto/admin-organization-member.dto';
 import { photoExtension, photoFilePath, PHOTOS_DIR } from './member-photos';
+import { HIDDEN_DIR } from '../../../common/upload-area';
 import { OrganizationAdminController } from './organization-admin.controller';
 import { OrganizationAdminService } from './organization-admin.service';
 import {
@@ -148,6 +149,7 @@ describe('OrganizationAdminService', () => {
   afterEach(async () => {
     await db.clear();
     await fs.rm(PHOTOS_DIR, { recursive: true, force: true });
+    await fs.rm(HIDDEN_DIR, { recursive: true, force: true });
   });
   afterAll(() => db.close());
 
@@ -296,6 +298,69 @@ describe('OrganizationAdminService', () => {
     expect(await exists(member.photo!)).toBe(false);
   });
 
+  it('keeps photos of hidden officials out of the public folder', async () => {
+    const hidden = await service.create(
+      { ...fields, isPublished: false },
+      photo(PNG),
+    );
+    expect(hidden.photo).toMatch(
+      /^\/uploads\/hidden\/members\/[\w-]{16}-sasha-bogdanovic\.png$/,
+    );
+    expect(await exists(hidden.photo!)).toBe(true);
+
+    const shown = await service.update(
+      hidden._id,
+      { isPublished: true },
+      undefined,
+    );
+    expect(shown.photo).toBe('/uploads/members/sasha-bogdanovic.png');
+    expect(await exists(hidden.photo!)).toBe(false);
+
+    const again = await service.update(
+      shown._id,
+      { isPublished: false },
+      undefined,
+    );
+    expect(again.photo).toMatch(/^\/uploads\/hidden\/members\//);
+    expect(await exists(shown.photo!)).toBe(false);
+
+    const file = await service.photo(again._id);
+    expect(file.getHeaders()).toMatchObject({ type: 'image/png' });
+  });
+
+  it('never moves the shared placeholder, and moves old hidden photos at startup', async () => {
+    await fs.mkdir(PHOTOS_DIR, { recursive: true });
+    await fs.writeFile(join(PHOTOS_DIR, 'placeholder-image.jpg'), JPG);
+    const base = {
+      fullName: { mk: 'x', sr: 'x', en: 'x' },
+      profession: { mk: 'x', sr: 'x', en: 'x' },
+      biography: { mk: 'x', sr: 'x', en: 'x' },
+      category: ['central-committee' as const],
+    };
+    const placeholder = await members.create({
+      ...base,
+      isPublished: false,
+      photo: '/uploads/members/placeholder-image.jpg',
+    });
+    const old = await service.create(fields, photo());
+    await members.updateOne({ _id: old._id }, { $set: { isPublished: false } });
+    const noPhoto = await members.create({ ...base, isPublished: false });
+
+    await service.onApplicationBootstrap();
+
+    expect((await members.findById(placeholder._id).lean())!.photo).toBe(
+      '/uploads/members/placeholder-image.jpg',
+    );
+    expect((await members.findById(old._id).lean())!.photo).toMatch(
+      /^\/uploads\/hidden\/members\//,
+    );
+    expect(await exists(old.photo!)).toBe(false);
+    expect((await members.findById(noPhoto._id).lean())!.photo).toBeUndefined();
+    await expect(service.photo(String(noPhoto._id))).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
   it('answers 404 for unknown or malformed ids', async () => {
     await expect(service.remove('nope')).rejects.toThrow(NotFoundException);
     await expect(
@@ -314,8 +379,10 @@ describe('OrganizationAdminController', () => {
       create: jest.fn().mockResolvedValue('created'),
       update: jest.fn().mockResolvedValue('updated'),
       remove: jest.fn().mockResolvedValue('removed'),
+      photo: jest.fn().mockResolvedValue('photo'),
     };
     const controller = new OrganizationAdminController(service as never);
+    expect(await controller.photo('id1')).toBe('photo');
     const file = photo();
 
     expect(await controller.findAll()).toBe('all');

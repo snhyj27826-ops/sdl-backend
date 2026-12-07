@@ -49,6 +49,11 @@ export class OrganizationAdminController {
   findAll() {
     return this.members.findAll();
   }
+  // The photo, also while the official is hidden from the website.
+  @Get(':id/photo')
+  photo(@Param('id') id: string) {
+    return this.members.photo(id);
+  }
 
   @Post()
   @Audited({

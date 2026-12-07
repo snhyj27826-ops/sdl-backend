@@ -1,8 +1,5 @@
 import { IsIn, IsOptional } from 'class-validator';
-import {
-  Locale,
-  LOCALES,
-} from '../../../../common/localization/localization';
+import { Locale, LOCALES } from '../../../../common/localization/localization';
 import {
   ORGANIZATION_CATEGORIES,
   OrganizationCategory,

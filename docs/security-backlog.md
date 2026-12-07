@@ -108,11 +108,14 @@ Nothing open.
 
 ## Medium
 
-- [ ] **Hidden files are still public.** Unpublished documents and photos
-      stay under `/uploads/...` and open for anyone who knows or guesses the
-      URL; the slug names are predictable. Options:
-  - serve unpublished files only through an admin endpoint;
-  - or add a random suffix to file names.
+- [x] **Hidden files are still public.** Fixed 2026-12-07: files of hidden
+      documents and officials live in `uploads/hidden/<folder>/` under a
+      random name. nginx and the backend both answer 404 for
+      `/uploads/hidden/`. sdl-admin opens them through
+      `GET /api/admin/documents/:id/file` and `GET /api/admin/organization/:id/photo`.
+      Hiding or publishing moves the file; files that were hidden before
+      the fix are moved when the backend starts. Also, nginx now refuses
+      `/uploads/applications/` as a second layer.
 - [ ] **Alert on failed sign-ins.** Wrong passwords, wrong codes and
       lockouts are now in the audit log, but nobody is told about them. Email
       the owner when an account locks, or when there are more than N failures

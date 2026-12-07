@@ -60,11 +60,14 @@ async function bootstrap() {
       },
     }),
   );
-  // Application PDFs and scanned forms contain personal data. They are only
-  // served through the admin endpoints, never as public static files.
-  app.use('/uploads/applications', (_req, res) => {
-    res.status(404).end();
-  });
+  // Application PDFs and scanned forms contain personal data, and hidden
+  // website files are not public. They are only served through the admin
+  // endpoints, never as static files. nginx refuses both folders as well.
+  for (const folder of ['/uploads/applications', '/uploads/hidden']) {
+    app.use(folder, (_req, res) => {
+      res.status(404).end();
+    });
+  }
   app.use(
     '/api/auth/login',
     rateLimit({

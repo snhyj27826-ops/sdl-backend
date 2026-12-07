@@ -49,6 +49,11 @@ export class DocumentsAdminController {
   findAll() {
     return this.documents.findAll();
   }
+  // The PDF, also while hidden from the website.
+  @Get(':id/file')
+  file(@Param('id') id: string) {
+    return this.documents.file(id);
+  }
 
   @Post()
   @Audited({

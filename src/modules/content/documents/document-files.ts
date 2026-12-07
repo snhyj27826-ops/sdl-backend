@@ -1,12 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
-import { promises as fs } from 'fs';
-import { resolve, sep } from 'path';
+import { resolve } from 'path';
 import { UPLOADS_DIR } from '../../../common/paths';
 import { slugify } from '../../../common/slugify';
+import { UploadArea } from '../../../common/upload-area';
 
 export { slugify };
 
-// Public documents are served by the backend's /uploads route.
+// Published documents are served from /uploads/documents by nginx.
 export const DOCUMENTS_DIR = resolve(UPLOADS_DIR, 'documents');
 export const DOCUMENTS_URL_PREFIX = '/uploads/documents/';
 export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
@@ -32,43 +32,26 @@ export function assertPdf(file: UploadedDocumentFile | undefined) {
   }
 }
 
-// Saves the PDF under a readable name made from the title, adding -2, -3 …
-// when the name is taken. Returns the public path stored on the document.
-export async function savePdf(
+// Public PDFs in uploads/documents; hidden ones in uploads/hidden/documents.
+export const DOCUMENT_FILES = new UploadArea('documents');
+
+// Saves the PDF under a readable name made from the title (-2, -3 … when
+// taken), in the hidden folder for a document not on the website. Returns
+// the path stored on the document.
+export function savePdf(
   file: UploadedDocumentFile,
   title: string,
+  hidden = false,
 ): Promise<string> {
-  await fs.mkdir(DOCUMENTS_DIR, { recursive: true });
-  const base = slugify(title);
-  for (let n = 1; n < 1000; n++) {
-    const name = n === 1 ? `${base}.pdf` : `${base}-${n}.pdf`;
-    try {
-      await fs.writeFile(resolve(DOCUMENTS_DIR, name), file.buffer, {
-        flag: 'wx',
-      });
-      return DOCUMENTS_URL_PREFIX + name;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    }
-  }
-  throw new Error(`No free file name for ${base}`);
+  return DOCUMENT_FILES.save(file.buffer, title, 'pdf', hidden);
 }
 
-// Absolute path of an uploaded document, or null for anything that is not
-// a file in the documents folder (external links, other folders, "..").
+// Absolute path of an uploaded document, public or hidden, or null for
+// anything else (external links, other folders, "..").
 export function documentFilePath(publicPath: string): string | null {
-  if (!publicPath?.startsWith(DOCUMENTS_URL_PREFIX)) return null;
-  const absolute = resolve(
-    DOCUMENTS_DIR,
-    publicPath.slice(DOCUMENTS_URL_PREFIX.length),
-  );
-  return absolute.startsWith(DOCUMENTS_DIR + sep) ? absolute : null;
+  return DOCUMENT_FILES.filePath(publicPath);
 }
 
-export async function deleteFile(publicPath: string): Promise<void> {
-  const absolute = documentFilePath(publicPath);
-  if (!absolute) return;
-  await fs.unlink(absolute).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw error;
-  });
+export function deleteFile(publicPath: string): Promise<void> {
+  return DOCUMENT_FILES.delete(publicPath);
 }
