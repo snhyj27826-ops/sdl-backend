@@ -120,6 +120,13 @@ async function bootstrap() {
       'Two-factor sign-in is OFF (TWO_FACTOR_DISABLED=true). Local development only.',
     );
   }
-  await app.listen(process.env.PORT || 3000);
+  // Only nginx on the same machine talks to the backend, so by default it
+  // listens on 127.0.0.1 and is unreachable from outside. That also keeps
+  // TRUST_PROXY_HOPS honest: nobody can skip nginx and send a made-up
+  // X-Forwarded-For. Set BIND_ADDRESS=0.0.0.0 only behind another firewall.
+  await app.listen(
+    process.env.PORT || 3000,
+    process.env.BIND_ADDRESS || '127.0.0.1',
+  );
 }
 bootstrap().catch((err) => console.log(err));
