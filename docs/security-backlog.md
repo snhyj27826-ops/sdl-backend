@@ -42,28 +42,36 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
   `rsync --delete` instead of `scp`. The website deploys first list any
   server file that would be deleted, other than old Angular bundles, and ask
   before deleting it.
+- 2026-12-07: the backend listens on `127.0.0.1` only (`BIND_ADDRESS`).
+  Port 3000 had been open to the internet.
+- 2026-12-07: an audit log (`audit_log` collection, "Дневник на промени" in
+  sdl-admin, `all` permission only).
+  - It records every change in sdl-admin, plus staff sign-ins, wrong
+    passwords, wrong 2FA codes and lockouts, each with the IP.
+  - Members and staff accounts: only the names of changed fields.
+  - Website content: the old and new values.
+  - Entries are deleted after 2 years.
+  - A test fails if an admin endpoint that changes data has no `@Audited`.
 
 ## Check on the server now
 
 - [x] **NODE_ENV.** Checked 2026-12-07: `production`, both in `.env` and
       in the systemd unit. `TWO_FACTOR_DISABLED` is not set.
-- [ ] **TRUST_PROXY_HOPS.** On 2026-12-07 it was `0`, so every visitor seems
+- [ ] **TRUST_PROXY_HOPS.** Until this is 1, the audit log records every
+      IP as 127.0.0.1. On 2026-12-07 it was `0`, so every visitor seems
       to come from 127.0.0.1 and they all share one rate-limit bucket. Then 20
       failed logins by anyone lock out everyone for 15 minutes.
   - All three nginx `/api/` blocks set `X-Forwarded-For`, so `1` is right.
-  - **But switch only after the BIND_ADDRESS deploy below.** Until then,
-    port 3000 is open to the internet and a made-up `X-Forwarded-For` would
-    be trusted.
+  - Port 3000 is closed since the BIND_ADDRESS deploy, so it is safe to
+    switch now.
   - Steps:
     1. `sed -i 's/^TRUST_PROXY_HOPS=0$/TRUST_PROXY_HOPS=1/' /var/www/sdl-backend/.env`
     2. `systemctl restart sdl-backend`
-- [ ] **Port 3000 was open to the internet.** Found 2026-12-07: the backend
-      listened on `*:3000`, ufw is inactive, and
-      `http://169.58.109.107:3000/api/videos` answered 200. That is the API
-      without nginx and without TLS.
-  - Since 2026-12-07 the backend listens on `127.0.0.1` (`BIND_ADDRESS`).
-  - After deploying, check that `ss -ltnp | grep 3000` shows
-    `127.0.0.1:3000`, and that the URL above no longer answers from outside.
+- [x] **Port 3000 was open to the internet.** Found 2026-12-07: the backend
+      listened on `*:3000` with ufw inactive. Fixed the same day:
+  - `ss` shows `127.0.0.1:3000`;
+  - a request from outside gets no answer;
+  - the sites still reach `/api` through nginx.
 - [x] **Leftover `admin` accounts.** Checked 2026-12-07: none.
 - [x] **Stale build files.** Nothing to do by hand any more. Since
       2026-12-07 the backend deploy syncs `dist/` with `rsync --delete`, so
@@ -89,20 +97,19 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 
 ## Medium
 
-- [ ] **Audit log.** Nothing records who created, changed or deleted a
-      video, document, organization member or member record.
-  - Add an `audit` collection: who, when, action, collection, id, and the
-    changed fields (for members, without the personal data itself).
-  - Write the entries from an interceptor on the admin controllers.
-  - Show the log in sdl-admin only with the `all` permission.
 - [ ] **Hidden files are still public.** Unpublished documents and photos
       stay under `/uploads/...` and open for anyone who knows or guesses the
       URL; the slug names are predictable. Options:
   - serve unpublished files only through an admin endpoint;
   - or add a random suffix to file names.
-- [ ] **Alert on failed sign-ins.** Repeated failed logins, 2FA lockouts and
-      429s are only in `journalctl`. Send an email to the owner when an
-      account locks, or when there are more than N failures an hour.
+- [ ] **Alert on failed sign-ins.** Wrong passwords, wrong codes and
+      lockouts are now in the audit log, but nobody is told about them. Email
+      the owner when an account locks, or when there are more than N failures
+      an hour. `AuditService.record` is the natural place for it.
+- [ ] **Log who viewed member records.** The audit log records changes, not
+      reads. A GDPR access log would record who opened which member, scan
+      or application PDF.
+
 ## Low
 
 - [ ] **Sign-out does not revoke the token.** It stays valid for up to 10
@@ -114,6 +121,9 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 - [ ] **Rate limit per account.** The admin limits are per IP address. If
       several staff work from one office NAT, they share them. Counting by
       user id would need the limit to run after authentication.
+- [ ] **The nightly member sync is not logged.** Only a sync started from
+      sdl-admin appears in the audit log. The 3 a.m. automatic run could be
+      logged with the actor "Систем".
 - [ ] **Site history (timeline).** Before 2026-12-07 it could be edited
       only through the removed `admin/content/history` endpoints. If it needs
       editing, add it to sdl-admin with its own permission, like the other

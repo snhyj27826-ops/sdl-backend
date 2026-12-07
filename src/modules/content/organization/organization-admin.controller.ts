@@ -23,6 +23,7 @@ import {
 } from './dto/admin-organization-member.dto';
 import { MAX_PHOTO_BYTES, UploadedPhoto } from './member-photos';
 import { OrganizationAdminService } from './organization-admin.service';
+import { Audited } from '../../audit/audited.decorator';
 
 // No storage option: the photo is kept in memory until it is checked.
 const photoUpload = FileInterceptor('photo', {
@@ -50,6 +51,14 @@ export class OrganizationAdminController {
   }
 
   @Post()
+  @Audited({
+    area: 'organization',
+    action: 'create',
+    model: 'OrganizationMember',
+    target: 'result',
+    label: (record) => (record.fullName as { mk?: string })?.mk,
+    values: true,
+  })
   @UseInterceptors(photoUpload)
   create(
     @Body() dto: AdminOrganizationMemberDto,
@@ -59,6 +68,13 @@ export class OrganizationAdminController {
   }
 
   @Patch(':id')
+  @Audited({
+    area: 'organization',
+    action: 'update',
+    model: 'OrganizationMember',
+    label: (record) => (record.fullName as { mk?: string })?.mk,
+    values: true,
+  })
   @UseInterceptors(photoUpload)
   update(
     @Param('id') id: string,
@@ -69,6 +85,13 @@ export class OrganizationAdminController {
   }
 
   @Delete(':id')
+  @Audited({
+    area: 'organization',
+    action: 'delete',
+    model: 'OrganizationMember',
+    label: (record) => (record.fullName as { mk?: string })?.mk,
+    values: true,
+  })
   remove(@Param('id') id: string) {
     return this.members.remove(id);
   }

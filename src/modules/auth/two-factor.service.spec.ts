@@ -7,6 +7,8 @@ import { authenticator } from 'otplib';
 import { createMongoTestingModule } from '../../test-utils/mongo-memory';
 import { User, UserDocument, UserSchema } from '../user/user.schema';
 import { UserService } from '../user/user.service';
+import { AuditEntry, AuditEntrySchema } from '../audit/audit.schema';
+import { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 import {
@@ -40,12 +42,17 @@ describe('TwoFactorService', () => {
   let service: TwoFactorService;
   let users: Model<UserDocument>;
   let jwt: JwtService;
+  let audit: Model<AuditEntry>;
 
   beforeAll(async () => {
     db = await createMongoTestingModule(
-      [{ name: User.name, schema: UserSchema }],
+      [
+        { name: User.name, schema: UserSchema },
+        { name: AuditEntry.name, schema: AuditEntrySchema },
+      ],
       [
         TwoFactorService,
+        AuditService,
         AuthService,
         UserService,
         { provide: ConfigService, useValue: config },
@@ -61,6 +68,7 @@ describe('TwoFactorService', () => {
     service = db.module.get(TwoFactorService);
     users = db.module.get(getModelToken(User.name));
     jwt = db.module.get(JwtService);
+    audit = db.module.get(getModelToken(AuditEntry.name));
   });
 
   afterEach(() => db.clear());
@@ -110,7 +118,17 @@ describe('TwoFactorService', () => {
     const result = await service.verify(
       challengeToken,
       authenticator.generate(setup.secret),
+      '203.0.113.7',
     );
+    expect(await audit.find({}, { _id: 0, at: 0 }).lean()).toEqual([
+      {
+        area: 'sign-in',
+        action: 'signed-in',
+        actorId: String(user._id),
+        actorEmail: 'ana@sdl.org.mk',
+        ip: '203.0.113.7',
+      },
+    ]);
     const payload = jwt.verify(result.accessToken, { secret: 'jwt-secret' });
     expect(payload).toMatchObject({
       username: 'ana@sdl.org.mk',
@@ -197,9 +215,17 @@ describe('TwoFactorService', () => {
     const code = authenticator.generate(secret);
     const wrong = code === '000000' ? '111111' : '000000';
 
+    // Enrolling signed in once; only what follows matters here.
+    await audit.deleteMany({});
+
     for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) {
       await service.verify(challengeToken, wrong).catch(() => undefined);
     }
+    const events = await audit.find().sort({ at: 1, _id: 1 }).lean();
+    expect(events.map((event) => event.action)).toEqual([
+      ...Array(MAX_FAILED_ATTEMPTS).fill('wrong-code'),
+      'locked',
+    ]);
 
     // Even the right code is refused while locked.
     expect(await reasonOf(service.verify(challengeToken, code))).toEqual({

@@ -12,6 +12,7 @@ import { Model, Types } from 'mongoose';
 import { authenticator } from 'otplib';
 import { toDataURL } from 'qrcode';
 import { User, UserDocument } from '../user/user.schema';
+import { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
 
 const ISSUER = 'SDL';
@@ -52,6 +53,7 @@ export class TwoFactorService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly authService: AuthService,
+    private readonly audit: AuditService,
   ) {}
 
   async challenge(user: {
@@ -94,7 +96,7 @@ export class TwoFactorService {
 
   // Checks the code. The first correct code also finishes setup. Returns
   // the normal login token.
-  async verify(challengeToken: string, code: string) {
+  async verify(challengeToken: string, code: string, ip?: string) {
     const { _id } = await this.userFromChallenge(challengeToken);
     const user = await this.users
       .findById(_id)
@@ -122,7 +124,7 @@ export class TwoFactorService {
 
     const step = this.matchingStep(code, secret);
     if (step === null || step <= (state.lastUsedStep ?? -1)) {
-      await this.recordFailure(user);
+      await this.recordFailure(user, ip);
       throw fail('invalid-code', 'The code is not correct.');
     }
 
@@ -152,7 +154,18 @@ export class TwoFactorService {
       throw fail('invalid-code', 'The code is not correct.');
     }
 
+    await this.signInEvent(user, 'signed-in', ip);
     return this.authService.login(user.toObject());
+  }
+
+  private signInEvent(user: UserDocument, action: string, ip?: string) {
+    return this.audit.record({
+      area: 'sign-in',
+      action,
+      actorId: String(user._id),
+      actorEmail: user.email,
+      ip,
+    });
   }
 
   // Index of the 30-second step the code belongs to, or null if it does not
@@ -169,7 +182,8 @@ export class TwoFactorService {
     return Math.floor(Date.now() / 1000 / STEP_SECONDS) + delta;
   }
 
-  private async recordFailure(user: UserDocument) {
+  private async recordFailure(user: UserDocument, ip?: string) {
+    await this.signInEvent(user, 'wrong-code', ip);
     const updated = await this.users
       .findOneAndUpdate(
         { _id: user._id },
@@ -190,6 +204,7 @@ export class TwoFactorService {
           },
         },
       );
+      await this.signInEvent(user, 'locked', ip);
     }
   }
 

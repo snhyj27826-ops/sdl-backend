@@ -3,6 +3,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Role } from './roles.enum';
 import { UserService } from '../user/user.service';
 import { JwtService } from '@nestjs/jwt';
 import { User } from '../user/user.schema';
@@ -26,6 +27,16 @@ export class AuthService {
     const validatedUser = user.toObject();
     delete validatedUser.password;
     return validatedUser;
+  }
+
+  // The staff account with this email, if there is one. Failed sign-ins are
+  // logged only for staff, never for arbitrary addresses typed in.
+  async findStaff(email: unknown) {
+    if (typeof email !== 'string') {
+      return null;
+    }
+    const user = await this.userService.findOne(email);
+    return user?.role === Role.Staff ? user : null;
   }
 
   async login(user: any) {

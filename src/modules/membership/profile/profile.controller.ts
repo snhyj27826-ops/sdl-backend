@@ -16,6 +16,7 @@ import { RolesGuard } from '../../auth/roles.guard';
 import { AdminUser, CurrentAdmin } from '../admin-user';
 import { ChangePasswordDto, UpdateProfileDto } from './profile.dto';
 import { ProfileService } from './profile.service';
+import { Audited } from '../../audit/audited.decorator';
 
 // The signed-in staff member's own account. Open to all staff, whatever
 // their permissions; sdl-admin reads the permissions from GET /admin/me.
@@ -38,11 +39,19 @@ export class ProfileController {
   }
 
   @Patch('me')
+  @Audited({
+    area: 'account',
+    action: 'update',
+    model: 'User',
+    target: 'self',
+    skip: ['password', 'twoFactor', 'role', 'permissions'],
+  })
   updateMe(@CurrentAdmin() admin: AdminUser, @Body() dto: UpdateProfileDto) {
     return this.profile.update(admin.userId, dto);
   }
 
   @Post('me/password')
+  @Audited({ area: 'account', action: 'password-changed', target: 'self' })
   @HttpCode(204)
   changePassword(
     @CurrentAdmin() admin: AdminUser,

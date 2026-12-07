@@ -1,6 +1,7 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { AdminDocumentDto } from './documents/dto/admin-document.dto';
 import { ListVideosQueryDto } from './videos/dto/video.dto';
+import { ListAuditQueryDto } from '../audit/dto/list-audit-query.dto';
 
 // The same options the controllers use.
 const pipe = new ValidationPipe({
@@ -52,6 +53,31 @@ describe('ListVideosQueryDto', () => {
   it('caps the page size', async () => {
     await expect(
       run(ListVideosQueryDto, { limit: '500' }, 'query'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('ListAuditQueryDto', () => {
+  it('reads filters and paging from the query string', async () => {
+    const dto = await run(
+      ListAuditQueryDto,
+      { area: 'videos', actor: 'ana@sdl.mk', page: '2' },
+      'query',
+    );
+    expect(dto).toMatchObject({
+      area: 'videos',
+      actor: 'ana@sdl.mk',
+      page: 2,
+      pageSize: 50,
+    });
+  });
+
+  it('rejects an unknown area and oversized pages', async () => {
+    await expect(
+      run(ListAuditQueryDto, { area: 'passwords' }, 'query'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      run(ListAuditQueryDto, { pageSize: '1000' }, 'query'),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
