@@ -9,7 +9,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -18,15 +18,31 @@ import { TwoFactorService } from './two-factor.service';
 import { isTwoFactorDisabled } from './two-factor-switch';
 
 class LoginDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(320)
   email: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
   password: string;
 }
 
-class RegisterDto {
-  email: string;
-  password: string;
+class RegisterDto extends LoginDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
   firstName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
   lastName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
   nationality?: string;
 }
 
@@ -54,6 +70,11 @@ const validate = new ValidationPipe({
   forbidNonWhitelisted: true,
 });
 
+// Sign-in and registration come from sdl-admin and the website: a missing or
+// malformed body is a 400, and unknown fields are dropped rather than refused,
+// so an extra field in either app cannot break signing in.
+const validateCredentials = new ValidationPipe({ whitelist: true });
+
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -64,13 +85,16 @@ export class AuthController {
 
   @Post('register')
   async register(
-    @Body() registerDto: RegisterDto,
+    @Body(validateCredentials) registerDto: RegisterDto,
   ): Promise<{ accessToken: string }> {
     return this.authService.register(registerDto);
   }
 
   @Post('login')
-  async login(@Body() loginDto: LoginDto, @Ip() ip?: string) {
+  async login(
+    @Body(validateCredentials) loginDto: LoginDto,
+    @Ip() ip?: string,
+  ) {
     let user: Awaited<ReturnType<AuthService['validateUser']>>;
     try {
       user = await this.authService.validateUser(
