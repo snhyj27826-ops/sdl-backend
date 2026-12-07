@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { authenticator } from 'otplib';
+import { generateSecret, generateURI, verifySync } from 'otplib';
 import { toDataURL } from 'qrcode';
 import { User, UserDocument } from '../user/user.schema';
 import { AuditService } from '../audit/audit.service';
@@ -22,10 +22,6 @@ const CHALLENGE_TTL = '5m';
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCK_MINUTES = 15;
 export const STEP_UP_MINUTES = 5;
-
-// Accepts the previous, current and next code, for phones whose clock is a
-// little off.
-const totp = authenticator.clone({ window: 1, step: STEP_SECONDS });
 
 export interface TwoFactorChallenge {
   twoFactorRequired: true;
@@ -83,12 +79,17 @@ export class TwoFactorService {
       });
     }
 
-    const secret = totp.generateSecret(20);
+    const secret = generateSecret({ length: 20 });
     await this.users.updateOne(
       { _id: user._id },
       { $set: { 'twoFactor.pendingSecret': secret } },
     );
-    const otpauthUrl = totp.keyuri(user.email, ISSUER, secret);
+    const otpauthUrl = generateURI({
+      issuer: ISSUER,
+      label: user.email,
+      secret,
+      period: STEP_SECONDS,
+    });
     return {
       otpauthUrl,
       qrCode: await toDataURL(otpauthUrl, { margin: 1, width: 220 }),
@@ -248,11 +249,20 @@ export class TwoFactorService {
     if (!/^\d{6}$/.test(digits)) {
       return null;
     }
-    const delta = totp.checkDelta(digits, secret);
-    if (delta === null) {
+    try {
+      // Accepts the previous, current and next code, for phones whose clock
+      // is a little off.
+      const result = verifySync({
+        secret,
+        token: digits,
+        period: STEP_SECONDS,
+        epochTolerance: STEP_SECONDS,
+      });
+      return result.valid && 'timeStep' in result ? result.timeStep : null;
+    } catch {
+      // A damaged secret in the DB counts as a wrong code, not a crash.
       return null;
     }
-    return Math.floor(Date.now() / 1000 / STEP_SECONDS) + delta;
   }
 
   private async recordFailure(user: UserDocument, ip?: string) {
