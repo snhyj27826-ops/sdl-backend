@@ -1,0 +1,99 @@
+# sdl.org.mk: the public website. Versioned in sdl-backend/deploy/nginx;
+# apply with apply.sh, not by editing on the server.
+server {
+server_name 169.58.109.107 sdl.org.mk www.sdl.org.mk;
+
+root /var/www/html/frontend/browser;
+index index.html index.htm;
+
+include snippets/sdl-website-headers.conf;
+
+location /api/ {
+    include snippets/sdl-api-proxy.conf;
+}
+
+location /uploads/ {
+    alias /var/www/sdl/uploads/;
+    access_log off;
+    expires 7d;
+    add_header Cache-Control "public";
+    include snippets/sdl-website-headers.conf;
+}
+
+# The app shell: browsers must revalidate every time (cheap 304 if unchanged)
+location = /index.html {
+    add_header Cache-Control "no-cache" always;
+    include snippets/sdl-website-headers.conf;
+}
+
+# Hashed build files (main-XXXXXXXX.js, chunk-*.js, styles-*.css): cache forever
+location ~* "-[A-Z0-9]{8}\.(js|css)$" {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    include snippets/sdl-website-headers.conf;
+    try_files $uri =404;
+}
+
+# Unhashed assets (i18n JSON, images): reuse but revalidate
+location /assets/ {
+    add_header Cache-Control "no-cache";
+    include snippets/sdl-website-headers.conf;
+    try_files $uri =404;
+}
+
+location / {
+    try_files $uri $uri/ @sdl_spa;
+}
+
+# Pages of the Angular app. Link-preview crawlers get page-specific tags
+# from sdl-backend; everyone else gets index.html as before.
+location @sdl_spa {
+    if ($sdl_link_preview_bot) {
+        rewrite ^ /__link-preview$uri last;
+    }
+    try_files $uri /index.html;
+}
+
+location ^~ /__link-preview/ {
+    internal;
+    proxy_pass http://127.0.0.1:3000/api/link-preview/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header Referrer-Policy;
+    proxy_hide_header Strict-Transport-Security;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 8s;
+    # If sdl-backend fails, crawlers still get index.html with default tags.
+    proxy_intercept_errors on;
+    error_page 404 500 502 503 504 = /index.html;
+}
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/sdl.org.mk/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/sdl.org.mk/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+
+
+}
+server {
+    if ($host = www.sdl.org.mk) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    if ($host = sdl.org.mk) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+listen 80;
+server_name 169.58.109.107 sdl.org.mk www.sdl.org.mk;
+    return 404; # managed by Certbot
+
+
+
+
+}
