@@ -27,6 +27,14 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 - 2026-12-07: the `admin/content/*` endpoints (role `admin`, no 2FA) and
   `GET /api/user` were removed, along with the `admin` role. That endpoint
   returned every account with its password hash.
+- 2026-12-07: dependency advisories fixed, so `npm audit --omit=dev` reports
+  0. That moved mongoose to 9.13 (critical prototype pollution) and
+  nodemailer to 10, and updated multer, body-parser and proxy-addr. The
+  unused sequelize packages were removed. Moderate advisories remain only in
+  dev tools (`glob` and `minimatch`), which never reach the server.
+- 2026-12-07: `sdl-test-backend` now runs `npm run typecheck` before the
+  tests. `src/app.module.spec.ts` fails on a broken module import, so plain
+  `npm test` catches one too.
 
 ## Check on the server now
 
@@ -63,14 +71,6 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
     shows a PDF in a frame.
   - Note: an `add_header` inside a `location` block replaces the server-level
     ones, so repeat them there. Test with `nginx -t`, then reload.
-- [ ] **Dependency advisories.** `npm audit --omit=dev` reports high
-      advisories in `body-parser` (DoS) and in `brace-expansion` (DoS,
-      reached through `sequelize-typescript`). Run `npm audit fix` and test.
-      Also check whether `sequelize-typescript` is used at all.
-- [ ] **Deploy gate misses compile errors.** On 2026-12-07 the tests passed
-      while `app.module.ts` imported a deleted module. Only `nest build`
-      caught it. Either add `npm run build` before the tests in
-      `sdl-deploy-backend`, or add a test that compiles `AppModule`.
 
 ## Medium
 
