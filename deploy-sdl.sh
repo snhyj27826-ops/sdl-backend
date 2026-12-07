@@ -72,6 +72,14 @@ sdl-test-backend() {
     return 1
   fi
 
+  # Type-checks every file, including ones no test imports (such as
+  # app.module.ts), before the slower test run.
+  echo "Type-checking backend..."
+  (cd "$SDL_BACKEND_DIR" && npm run typecheck) || {
+    echo "Backend does not compile. Deployment aborted." >&2
+    return 1
+  }
+
   echo "Running backend tests..."
   (cd "$SDL_BACKEND_DIR" && npm run test:cov) || {
     echo "Backend tests failed. Deployment aborted." >&2
