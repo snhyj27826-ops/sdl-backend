@@ -57,16 +57,13 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 
 - [x] **NODE_ENV.** Checked 2026-12-07: `production`, both in `.env` and
       in the systemd unit. `TWO_FACTOR_DISABLED` is not set.
-- [ ] **TRUST_PROXY_HOPS.** Until this is 1, the audit log records every
-      IP as 127.0.0.1. On 2026-12-07 it was `0`, so every visitor seems
-      to come from 127.0.0.1 and they all share one rate-limit bucket. Then 20
-      failed logins by anyone lock out everyone for 15 minutes.
-  - All three nginx `/api/` blocks set `X-Forwarded-For`, so `1` is right.
-  - Port 3000 is closed since the BIND_ADDRESS deploy, so it is safe to
-    switch now.
-  - Steps:
-    1. `sed -i 's/^TRUST_PROXY_HOPS=0$/TRUST_PROXY_HOPS=1/' /var/www/sdl-backend/.env`
-    2. `systemctl restart sdl-backend`
+- [x] **TRUST_PROXY_HOPS.** Set to `1` and active since 2026-12-07: the
+      backend restarted at 18:57, after `.env` was saved at 18:56.
+  - Before that it was `0`. Every visitor seemed to come from 127.0.0.1, so
+    they all shared one rate-limit bucket, and 20 failed logins by anyone
+    locked out everyone.
+  - `1` is right because all three nginx `/api/` blocks set
+    `X-Forwarded-For`. It is safe because port 3000 is closed to the outside.
 - [x] **Port 3000 was open to the internet.** Found 2026-12-07: the backend
       listened on `*:3000` with ufw inactive. Fixed the same day:
   - `ss` shows `127.0.0.1:3000`;
