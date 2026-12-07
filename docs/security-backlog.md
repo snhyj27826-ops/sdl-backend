@@ -64,7 +64,12 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 
 - 2026-12-07: staff accounts are managed in sdl-admin ("Администратори"),
   by owners (`all`) only. Owners can create accounts, change permissions,
-  reset a password or 2FA, and turn an account off or on.
+  send a new password invitation, reset 2FA, and turn an account off or on.
+  - Nobody but the person knows their password. A new account, or a
+    forgotten password, gets an emailed one-time link (48 hours) to choose
+    it. The token is in the link's `#` part, so it never reaches a server
+    log; only its SHA-256 is stored. A new link cancels the old one and
+    the current password.
   - Every change needs a fresh authenticator code (`POST /auth/2fa/step-up`).
     The code gives a token valid for 5 minutes, sent as `X-Step-Up`, so a
     stolen open session alone cannot create or change accounts.

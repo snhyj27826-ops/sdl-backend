@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   Injectable,
@@ -11,6 +12,7 @@ import { isValidObjectId, Model } from 'mongoose';
 import { ALL_PERMISSIONS, Role } from '../auth/roles.enum';
 import { User, UserDocument } from '../user/user.schema';
 import { CreateStaffDto } from './staff.dto';
+import { StaffInvitesService } from './staff-invites.service';
 
 export interface StaffAccount {
   _id: string;
@@ -23,6 +25,8 @@ export interface StaffAccount {
   lastSignInAt: Date | null;
   disabledAt: Date | null;
   createdAt: Date | null;
+  // Waiting for the person to choose a password through the emailed link.
+  inviteExpiresAt: Date | null;
   // The signed-in owner's own account, which they cannot change here.
   self: boolean;
 }
@@ -46,6 +50,7 @@ const refuse = (reason: string, message: string) =>
 export class StaffService {
   constructor(
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    private readonly invites: StaffInvitesService,
   ) {}
 
   async list(actorId: string): Promise<StaffAccount[]> {
@@ -59,7 +64,8 @@ export class StaffService {
       );
   }
 
-  // Returns the account and its first password, shown once.
+  // The person gets an emailed link to choose their own password.
+  // `inviteSent` is false when the email failed; the owner can send again.
   async create(actorId: string, dto: CreateStaffDto) {
     if (await this.users.exists({ email: dto.email })) {
       throw new ConflictException({
@@ -67,11 +73,11 @@ export class StaffService {
         message: 'This email already has an account.',
       });
     }
-    const password = newPassword();
     const now = new Date();
     const user = await this.users.create({
       email: dto.email,
-      password: await bcrypt.hash(password, 10),
+      // Replaced by issue() at once; nobody ever knows it.
+      password: await bcrypt.hash(randomBytes(32).toString('base64url'), 10),
       firstName: dto.firstName,
       lastName: dto.lastName,
       role: Role.Staff,
@@ -79,7 +85,11 @@ export class StaffService {
       createdAt: now,
       updatedAt: now,
     });
-    return { ...toAccount(user.toObject(), actorId), password };
+    const { sent } = await this.invites.issue(user);
+    return {
+      ...(await this.account(actorId, String(user._id))),
+      inviteSent: sent,
+    };
   }
 
   async setPermissions(actorId: string, id: string, permissions: string[]) {
@@ -90,19 +100,18 @@ export class StaffService {
     return this.account(actorId, id);
   }
 
-  async resetPassword(actorId: string, id: string) {
-    await this.target(actorId, id);
-    const password = newPassword();
-    await this.users.updateOne(
-      { _id: id },
-      {
-        $set: {
-          password: await bcrypt.hash(password, 10),
-          updatedAt: new Date(),
-        },
-      },
-    );
-    return { password };
+  // A new link to choose a password, for a forgotten password or an
+  // invitation that expired. The current password stops working at once.
+  async sendInvite(actorId: string, id: string) {
+    const user = await this.target(actorId, id);
+    const { sent } = await this.invites.issue(user);
+    if (!sent) {
+      throw new BadGatewayException({
+        reason: 'email-failed',
+        message: 'The invitation email could not be sent.',
+      });
+    }
+    return this.account(actorId, id);
   }
 
   // For a lost or replaced phone: the next sign-in sets up the app again.
@@ -189,11 +198,6 @@ export class StaffService {
   }
 }
 
-// 16 random characters, like the CLI's.
-function newPassword() {
-  return randomBytes(12).toString('base64url');
-}
-
 function toAccount(
   user: User & { _id: unknown },
   actorId: string,
@@ -209,6 +213,7 @@ function toAccount(
     lastSignInAt: user.lastSignInAt ?? null,
     disabledAt: user.disabledAt ?? null,
     createdAt: user.createdAt ?? null,
+    inviteExpiresAt: user.invite?.expiresAt ?? null,
     self: String(user._id) === actorId,
   };
 }

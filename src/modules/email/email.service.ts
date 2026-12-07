@@ -103,6 +103,49 @@ export class EmailService implements OnModuleInit {
     });
   }
 
+  // Invitation to sdl-admin: a link to choose a password. In Macedonian,
+  // then Serbian, like the rest of sdl-admin.
+  async sendStaffInviteEmail(
+    to: string,
+    link: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    const until = expiresAt.toLocaleString('mk-MK', {
+      timeZone: 'Europe/Skopje',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    await this.getTransporter().sendMail({
+      from: this.getFromAddress(),
+      to,
+      subject: 'Покана за СДЛ Администрација',
+      text: [
+        'Добивте пристап до СДЛ Администрација.',
+        'Отворете ја врската за да ја изберете Вашата лозинка:',
+        '',
+        link,
+        '',
+        `Врската важи до ${until} и може да се искористи само еднаш.`,
+        'Потоа најавете се и поставете Google Authenticator на телефонот.',
+        'Ако не ја очекувавте оваа порака, не правете ништо.',
+        '',
+        '---',
+        '',
+        'Добили сте приступ СДЛ Администрацији.',
+        'Отворите везу да бисте изабрали своју лозинку:',
+        '',
+        link,
+        '',
+        `Веза важи до ${until} и може се искористити само једном.`,
+        'Затим се пријавите и подесите Google Authenticator на телефону.',
+        'Ако нисте очекивали ову поруку, не радите ништа.',
+      ].join('\n'),
+    });
+  }
+
   async sendContactEmail(data: {
     name: string;
     email: string;

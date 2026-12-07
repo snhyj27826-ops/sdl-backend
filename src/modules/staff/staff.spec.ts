@@ -15,6 +15,9 @@ import { TwoFactorService } from '../auth/two-factor.service';
 import { User, UserDocument, UserSchema } from '../user/user.schema';
 import { UserService } from '../user/user.service';
 import { StaffService } from './staff.service';
+import { StaffInvitesService } from './staff-invites.service';
+import { EmailService } from '../email/email.service';
+import { AcceptInviteDto } from './invite.controller';
 
 jest.setTimeout(120_000);
 
@@ -31,10 +34,20 @@ async function reasonOf(promise: Promise<unknown>) {
   throw new Error('Expected a rejection');
 }
 
+// The invitation emails sent, with the token taken from each link.
+const email = {
+  sendStaffInviteEmail: jest.fn(async () => undefined),
+};
+const sentTokens = () =>
+  (email.sendStaffInviteEmail.mock.calls as unknown as [string, string][]).map(
+    ([, link]) => link.split('#')[1],
+  );
+
 describe('staff accounts', () => {
   let db: Awaited<ReturnType<typeof createMongoTestingModule>>;
   let staff: StaffService;
   let twoFactor: TwoFactorService;
+  let invites: StaffInvitesService;
   let users: Model<UserDocument>;
 
   beforeAll(async () => {
@@ -45,6 +58,8 @@ describe('staff accounts', () => {
       ],
       [
         StaffService,
+        StaffInvitesService,
+        { provide: EmailService, useValue: email },
         TwoFactorService,
         AuditService,
         AuthService,
@@ -52,7 +67,8 @@ describe('staff accounts', () => {
         {
           provide: ConfigService,
           useValue: {
-            get: (key: string) => (key === 'JWT_SECRET' ? 's' : undefined),
+            get: (key: string) =>
+              ({ JWT_SECRET: 's', ADMIN_URL: 'https://admin.test/' })[key],
           },
         },
         {
@@ -66,9 +82,13 @@ describe('staff accounts', () => {
     );
     staff = db.module.get(StaffService);
     twoFactor = db.module.get(TwoFactorService);
+    invites = db.module.get(StaffInvitesService);
     users = db.module.get(getModelToken(User.name));
   });
-  afterEach(() => db.clear());
+  afterEach(async () => {
+    await db.clear();
+    email.sendStaffInviteEmail.mockClear();
+  });
   afterAll(() => db.close());
 
   const account = (email: string, permissions: string[], extra = {}) =>
@@ -103,7 +123,7 @@ describe('staff accounts', () => {
       expect(JSON.stringify(list)).not.toMatch(/hash|password|secret/);
     });
 
-    it('creates an account with a one-time password', async () => {
+    it('creates an account and emails an invitation, never a password', async () => {
       const owner = await account('owner@sdl.mk', ['all']);
 
       const created = await staff.create(id(owner), {
@@ -116,11 +136,38 @@ describe('staff accounts', () => {
         email: 'ana@sdl.mk',
         permissions: ['videos'],
         self: false,
+        inviteSent: true,
       });
-      expect(created.password).toHaveLength(16);
-      const user = await users.findOne({ email: 'ana@sdl.mk' }).lean();
+      expect(created).not.toHaveProperty('password');
+      expect(created.inviteExpiresAt).toBeInstanceOf(Date);
+      const [to, link, expiresAt] = email.sendStaffInviteEmail.mock
+        .calls[0] as unknown as [string, string, Date];
+      expect(to).toBe('ana@sdl.mk');
+      expect(link).toMatch(/^https:\/\/admin\.test\/invite#[\w-]{43}$/);
+      const hours = (expiresAt.getTime() - Date.now()) / 3_600_000;
+      expect(hours).toBeGreaterThan(47.9);
+      expect(hours).toBeLessThanOrEqual(48);
+      const user = await users
+        .findOne({ email: 'ana@sdl.mk' })
+        .select('+invite.tokenHash')
+        .lean();
       expect(user.role).toBe('staff');
-      expect(await bcrypt.compare(created.password, user.password)).toBe(true);
+      // Only a hash of the token is stored.
+      expect(user.invite.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(JSON.stringify(user)).not.toContain(sentTokens()[0]);
+    });
+
+    it('still creates the account when the email fails', async () => {
+      const owner = await account('owner@sdl.mk', ['all']);
+      email.sendStaffInviteEmail.mockRejectedValueOnce(new Error('smtp down'));
+
+      const created = await staff.create(id(owner), {
+        email: 'ana@sdl.mk',
+        permissions: ['videos'],
+      });
+
+      expect(created.inviteSent).toBe(false);
+      expect(await users.exists({ email: 'ana@sdl.mk' })).toBeTruthy();
     });
 
     it('refuses an email that already has any account', async () => {
@@ -153,7 +200,7 @@ describe('staff accounts', () => {
         await reasonOf(staff.setPermissions(id(owner), id(owner), ['videos'])),
       ).toEqual(self);
       expect(await reasonOf(staff.disable(id(owner), id(owner)))).toEqual(self);
-      expect(await reasonOf(staff.resetPassword(id(owner), id(owner)))).toEqual(
+      expect(await reasonOf(staff.sendInvite(id(owner), id(owner)))).toEqual(
         self,
       );
       expect(
@@ -182,19 +229,40 @@ describe('staff accounts', () => {
       expect((await staff.enable(id(owner), id(ana))).disabledAt).toBeNull();
     });
 
-    it('resets the password and 2FA of another account', async () => {
+    it('a new invitation replaces the password and the earlier link', async () => {
+      const owner = await account('owner@sdl.mk', ['all']);
+      const ana = await account('ana@sdl.mk', ['videos'], {
+        password: await bcrypt.hash('old-password', 4),
+      });
+
+      await staff.sendInvite(id(owner), id(ana));
+      await staff.sendInvite(id(owner), id(ana));
+
+      const after = await users.findById(ana._id).lean();
+      expect(await bcrypt.compare('old-password', after.password)).toBe(false);
+      const [first, second] = sentTokens();
+      expect((await reasonOf(invites.check(first))).reason).toBe(
+        'invite-invalid',
+      );
+      expect(await invites.check(second)).toEqual({ email: 'ana@sdl.mk' });
+    });
+
+    it('reports a failed invitation email', async () => {
+      const owner = await account('owner@sdl.mk', ['all']);
+      const ana = await account('ana@sdl.mk', ['videos']);
+      email.sendStaffInviteEmail.mockRejectedValueOnce(new Error('smtp down'));
+
+      expect(await reasonOf(staff.sendInvite(id(owner), id(ana)))).toEqual({
+        status: 502,
+        reason: 'email-failed',
+      });
+    });
+
+    it('resets the 2FA of another account', async () => {
       const owner = await account('owner@sdl.mk', ['all']);
       const ana = await account('ana@sdl.mk', ['videos'], {
         twoFactor: { enabled: true, secret: 'S', failedAttempts: 3 },
       });
-
-      const { password } = await staff.resetPassword(id(owner), id(ana));
-      expect(
-        await bcrypt.compare(
-          password,
-          (await users.findById(ana._id).lean()).password,
-        ),
-      ).toBe(true);
 
       expect(
         (await staff.resetTwoFactor(id(owner), id(ana))).twoFactorEnabled,
@@ -245,6 +313,87 @@ describe('staff accounts', () => {
           404,
         );
       }
+    });
+  });
+
+  describe('invitations', () => {
+    async function invited(extra = {}) {
+      const owner = await account('owner@sdl.mk', ['all']);
+      await staff.create(id(owner), {
+        email: 'ana@sdl.mk',
+        permissions: ['videos'],
+      });
+      await users.updateOne({ email: 'ana@sdl.mk' }, { $set: extra });
+      return sentTokens()[0];
+    }
+    const audit = () =>
+      db.module.get<Model<AuditEntry>>(getModelToken(AuditEntry.name));
+
+    it('lets the person choose a password, once', async () => {
+      const token = await invited();
+
+      expect(await invites.check(token)).toEqual({ email: 'ana@sdl.mk' });
+      expect(
+        await invites.accept(token, 'my own password', '203.0.113.9'),
+      ).toEqual({ email: 'ana@sdl.mk' });
+
+      const user = await users.findOne({ email: 'ana@sdl.mk' }).lean();
+      expect(await bcrypt.compare('my own password', user.password)).toBe(true);
+      expect(user.invite).toBeUndefined();
+      expect(
+        (await reasonOf(invites.accept(token, 'another password'))).reason,
+      ).toBe('invite-invalid');
+      const entry = await audit().findOne({ action: 'invite-accepted' }).lean();
+      expect(entry).toMatchObject({
+        area: 'account',
+        actorEmail: 'ana@sdl.mk',
+        ip: '203.0.113.9',
+      });
+    });
+
+    it('refuses expired links, unknown tokens and turned-off accounts', async () => {
+      const expired = await invited({
+        'invite.expiresAt': new Date(Date.now() - 1000),
+      });
+      expect((await reasonOf(invites.check(expired))).reason).toBe(
+        'invite-invalid',
+      );
+      expect((await reasonOf(invites.check('nope'))).reason).toBe(
+        'invite-invalid',
+      );
+      expect(
+        (await reasonOf(invites.check(undefined as unknown as string))).status,
+      ).toBe(400);
+
+      await users.updateOne(
+        { email: 'ana@sdl.mk' },
+        {
+          $set: {
+            'invite.expiresAt': new Date(Date.now() + 60_000),
+            disabledAt: new Date(),
+          },
+        },
+      );
+      expect(
+        (await reasonOf(invites.accept(expired, 'my own password'))).reason,
+      ).toBe('invite-invalid');
+    });
+
+    it('asks for a password of at least 10 characters', async () => {
+      const { ValidationPipe } = await import('@nestjs/common');
+      const pipe = new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      });
+      const run = (value: object) =>
+        pipe.transform(value, { metatype: AcceptInviteDto, type: 'body' });
+      await expect(run({ token: 't', password: 'short' })).rejects.toThrow();
+      await expect(
+        run({ token: 't', password: 'long enough', extra: 1 }),
+      ).rejects.toThrow();
+      await expect(
+        run({ token: 't', password: 'long enough' }),
+      ).resolves.toBeDefined();
     });
   });
 
