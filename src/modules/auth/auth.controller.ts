@@ -13,6 +13,7 @@ import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { Role } from './roles.enum';
 import { TwoFactorService } from './two-factor.service';
+import { isTwoFactorDisabled } from './two-factor-switch';
 
 class LoginDto {
   email: string;
@@ -69,7 +70,7 @@ export class AuthController {
     // Staff accounts reach personal data or the public website, so they
     // also need a code from their authenticator app. The password alone only
     // gets a challenge.
-    if (user.role === Role.Staff) {
+    if (user.role === Role.Staff && !isTwoFactorDisabled()) {
       // validateUser returns the plain document, which includes _id.
       return this.twoFactorService.challenge(
         user as typeof user & { _id: string },

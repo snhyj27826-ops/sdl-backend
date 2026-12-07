@@ -2,6 +2,9 @@ import { BadRequestException } from '@nestjs/common';
 import { promises as fs } from 'fs';
 import { resolve, sep } from 'path';
 import { UPLOADS_DIR } from '../../../common/paths';
+import { slugify } from '../../../common/slugify';
+
+export { slugify };
 
 // Public documents are served by the backend's /uploads route.
 export const DOCUMENTS_DIR = resolve(UPLOADS_DIR, 'documents');
@@ -12,57 +15,6 @@ export interface UploadedDocumentFile {
   buffer: Buffer;
   originalname: string;
   size: number;
-}
-
-// Macedonian and Serbian Cyrillic, as in the existing file names
-// (Изборен законик → izboren-zakonik).
-const LATIN: Record<string, string> = {
-  а: 'a',
-  б: 'b',
-  в: 'v',
-  г: 'g',
-  д: 'd',
-  ѓ: 'gj',
-  ђ: 'dj',
-  е: 'e',
-  ж: 'zh',
-  з: 'z',
-  ѕ: 'dz',
-  и: 'i',
-  ј: 'j',
-  к: 'k',
-  л: 'l',
-  љ: 'lj',
-  м: 'm',
-  н: 'n',
-  њ: 'nj',
-  о: 'o',
-  п: 'p',
-  р: 'r',
-  с: 's',
-  т: 't',
-  ќ: 'kj',
-  ћ: 'c',
-  у: 'u',
-  ф: 'f',
-  х: 'h',
-  ц: 'c',
-  ч: 'ch',
-  џ: 'dzh',
-  ш: 'sh',
-};
-
-export function slugify(text: string): string {
-  const latin = [...text.toLowerCase()].map((c) => LATIN[c] ?? c).join('');
-  return (
-    latin
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 80)
-      .replace(/-+$/, '') || 'document'
-  );
 }
 
 export function assertPdf(file: UploadedDocumentFile | undefined) {

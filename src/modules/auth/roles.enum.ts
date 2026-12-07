@@ -12,6 +12,7 @@ export enum Permission {
   Members = 'members',
   Videos = 'videos',
   Documents = 'documents',
+  Organization = 'organization',
 }
 
 export const PERMISSIONS = Object.values(Permission);

@@ -1,8 +1,10 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { rateLimit } from 'express-rate-limit';
+import { isTwoFactorDisabled } from './modules/auth/two-factor-switch';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -64,6 +66,11 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.useGlobalInterceptors(new LoggingInterceptor());
   app.useGlobalFilters(new AllExceptionsFilter());
+  if (isTwoFactorDisabled()) {
+    new Logger('Auth').warn(
+      'Two-factor sign-in is OFF (TWO_FACTOR_DISABLED=true). Local development only.',
+    );
+  }
   await app.listen(process.env.PORT || 3000);
 }
 bootstrap().catch((err) => console.log(err));

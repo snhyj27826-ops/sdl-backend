@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { OrganizationAdminController } from './organization-admin.controller';
+import { OrganizationAdminService } from './organization-admin.service';
 import { OrganizationController } from './organization.controller';
 import { OrganizationService } from './organization.service';
 import {
@@ -13,8 +15,8 @@ import {
       { name: OrganizationMember.name, schema: OrganizationMemberSchema },
     ]),
   ],
-  controllers: [OrganizationController],
-  providers: [OrganizationService],
+  controllers: [OrganizationController, OrganizationAdminController],
+  providers: [OrganizationService, OrganizationAdminService],
   exports: [OrganizationService],
 })
 export class OrganizationModule {}

@@ -159,6 +159,21 @@ describe('AuthController', () => {
     expect(authService.login).not.toHaveBeenCalled();
   });
 
+  it('signs staff in with the password alone when 2FA is off locally', async () => {
+    const admin = { _id: 'id1', email: 'a@b.c', role: 'staff' };
+    authService.validateUser.mockResolvedValueOnce(admin);
+    twoFactorService.challenge.mockClear();
+    process.env.TWO_FACTOR_DISABLED = 'true';
+    try {
+      await expect(
+        controller.login({ email: 'a@b.c', password: 'x' }),
+      ).resolves.toEqual({ accessToken: 'l' });
+      expect(twoFactorService.challenge).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.TWO_FACTOR_DISABLED;
+    }
+  });
+
   it('delegates the two-factor steps', async () => {
     await expect(
       controller.setupTwoFactor({ challengeToken: 't' }),
