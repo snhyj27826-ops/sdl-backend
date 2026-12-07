@@ -43,6 +43,12 @@ class TwoFactorVerifyDto extends TwoFactorSetupDto {
   code: string;
 }
 
+class StepUpDto {
+  @IsString()
+  @MaxLength(20)
+  code: string;
+}
+
 const validate = new ValidationPipe({
   whitelist: true,
   forbidNonWhitelisted: true,
@@ -76,7 +82,7 @@ export class AuthController {
       if (staff) {
         await this.audit.record({
           area: 'sign-in',
-          action: 'wrong-password',
+          action: staff.disabledAt ? 'disabled-account' : 'wrong-password',
           actorId: String(staff._id),
           actorEmail: staff.email,
           ip,
@@ -117,6 +123,19 @@ export class AuthController {
   @HttpCode(200)
   verifyTwoFactor(@Body(validate) dto: TwoFactorVerifyDto, @Ip() ip?: string) {
     return this.twoFactorService.verify(dto.challengeToken, dto.code, ip);
+  }
+
+  // A fresh code from a signed-in admin, for changes that need one (see
+  // StepUpGuard).
+  @Post('2fa/step-up')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  stepUp(
+    @Body(validate) dto: StepUpDto,
+    @Request() req: { user: { userId: string } },
+    @Ip() ip?: string,
+  ) {
+    return this.twoFactorService.stepUp(req.user.userId, dto.code, ip);
   }
 
   @Get('/profile')

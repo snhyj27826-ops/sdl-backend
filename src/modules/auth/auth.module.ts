@@ -7,6 +7,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtStrategy } from './jwt.strategy';
 import { TwoFactorService } from './two-factor.service';
+import { StepUpGuard } from './step-up.guard';
 import { UserService } from '../user/user.service';
 import { MongooseModule } from '@nestjs/mongoose';
 import { User, UserSchema } from '../user/user.schema';
@@ -28,7 +29,14 @@ import { User, UserSchema } from '../user/user.schema';
     }),
     MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
   ],
-  providers: [UserService, AuthService, JwtStrategy, TwoFactorService],
+  providers: [
+    UserService,
+    AuthService,
+    JwtStrategy,
+    TwoFactorService,
+    StepUpGuard,
+  ],
   controllers: [AuthController],
+  exports: [TwoFactorService, StepUpGuard],
 })
 export class AuthModule {}

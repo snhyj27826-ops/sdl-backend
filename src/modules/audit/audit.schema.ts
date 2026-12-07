@@ -9,6 +9,7 @@ export const AUDIT_AREAS = [
   'documents',
   'organization',
   'account',
+  'staff',
   'sign-in',
 ] as const;
 export type AuditArea = (typeof AUDIT_AREAS)[number];

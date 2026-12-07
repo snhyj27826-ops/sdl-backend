@@ -62,6 +62,20 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
   - `/api` sends each header once; the backend's CSP passes through.
   - nginx no longer shows its version.
 
+- 2026-12-07: staff accounts are managed in sdl-admin ("Администратори"),
+  by owners (`all`) only. Owners can create accounts, change permissions,
+  reset a password or 2FA, and turn an account off or on.
+  - Every change needs a fresh authenticator code (`POST /auth/2fa/step-up`).
+    The code gives a token valid for 5 minutes, sent as `X-Step-Up`, so a
+    stolen open session alone cannot create or change accounts.
+  - An owner cannot change their own account there, and at least one
+    owner that can sign in always remains.
+  - A turned-off account cannot sign in, and its open session ends at the
+    next request.
+  - Every change is in the audit log, with permissions before and after.
+  - The CLI stays as the way back in: `create-admin.js <email> --enable`,
+    `--permissions all`, `--reset-password`, `--reset-2fa`.
+
 ## Check on the server now
 
 - [x] **NODE_ENV.** Checked 2026-12-07: `production`, both in `.env` and

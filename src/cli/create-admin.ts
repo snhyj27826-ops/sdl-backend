@@ -23,12 +23,13 @@ import { User, UserSchema } from '../modules/user/user.schema';
 //   node dist/cli/create-admin.js ana@sdl.org.mk --permissions videos   (replaces the list)
 //   node dist/cli/create-admin.js ana@sdl.org.mk --reset-password
 //   node dist/cli/create-admin.js ana@sdl.org.mk --reset-2fa
+//   node dist/cli/create-admin.js ana@sdl.org.mk --enable   (turned off in sdl-admin)
 //
 // A new account's random password is printed once; pass it to the person
 // securely. At their first sign-in they add the account to Google
 // Authenticator. --reset-2fa is for a lost or replaced phone.
 
-const USAGE = `Usage: node dist/cli/create-admin.js <email> [--permissions <list> | --reset-password | --reset-2fa]
+const USAGE = `Usage: node dist/cli/create-admin.js <email> [--permissions <list> | --reset-password | --reset-2fa | --enable]
 Permissions: ${PERMISSIONS.join(', ')} (comma-separated), or "${ALL_PERMISSIONS}" for everything`;
 
 @Module({
@@ -137,6 +138,20 @@ export async function resetTwoFactor(
   }
 }
 
+// Turns an account that an owner turned off in sdl-admin back on.
+export async function enableAccount(
+  users: Model<User>,
+  email: string,
+): Promise<void> {
+  const result = await users.updateOne(
+    { email, role: Role.Staff },
+    { $unset: { disabledAt: 1 }, $set: { updatedAt: new Date() } },
+  );
+  if (!result.matchedCount) {
+    throw new Error(`${email} has no staff account.`);
+  }
+}
+
 // Accepts both "--permissions a,b" and "--permissions=a,b".
 export function optionValue(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -159,7 +174,10 @@ async function main() {
   });
   try {
     const users = app.get<Model<User>>(getModelToken(User.name));
-    if (args.includes('--reset-2fa')) {
+    if (args.includes('--enable')) {
+      await enableAccount(users, email);
+      console.log(`${email} can sign in again.`);
+    } else if (args.includes('--reset-2fa')) {
       await resetTwoFactor(users, email);
       console.log(
         `Two-factor sign-in reset for ${email}. They set up the authenticator app again at their next sign-in.`,
