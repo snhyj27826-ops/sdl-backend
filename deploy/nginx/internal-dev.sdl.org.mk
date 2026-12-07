@@ -15,6 +15,17 @@ server {
         include snippets/sdl-api-proxy.conf;
     }
 
+    # Never public: membership applications and scans (personal data), and
+    # files of website content that is hidden. sdl-backend serves them to
+    # signed-in staff only. ^~ also keeps the regex locations below away.
+    location ^~ /uploads/applications/ {
+        return 404;
+    }
+
+    location ^~ /uploads/hidden/ {
+        return 404;
+    }
+
     location /uploads/ {
         alias /var/www/sdl/uploads/;
         access_log off;

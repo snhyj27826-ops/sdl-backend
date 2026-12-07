@@ -1,8 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
-import { promises as fs } from 'fs';
-import { resolve, sep } from 'path';
+import { resolve } from 'path';
 import { UPLOADS_DIR } from '../../../common/paths';
-import { slugify } from '../../../common/slugify';
+import { UploadArea } from '../../../common/upload-area';
 
 // Member photos are served by the backend's /uploads route.
 export const PHOTOS_DIR = resolve(UPLOADS_DIR, 'members');
@@ -52,43 +51,33 @@ export function assertPhoto(photo: UploadedPhoto) {
   }
 }
 
+// Public photos in uploads/members; hidden officials' in
+// uploads/hidden/members.
+export const PHOTO_FILES = new UploadArea('members', KEEP);
+
 // Saves the photo under a name made from the member's name (in Latin
-// letters, like the existing ones), adding -2, -3 … when it is taken.
-export async function savePhoto(
+// letters, like the existing ones), adding -2, -3 … when it is taken; in the
+// hidden folder for an official not on the website.
+export function savePhoto(
   photo: UploadedPhoto,
   name: string,
+  hidden = false,
 ): Promise<string> {
-  const ext = photoExtension(photo.buffer);
-  await fs.mkdir(PHOTOS_DIR, { recursive: true });
-  const base = slugify(name, 'member');
-  for (let n = 1; n < 1000; n++) {
-    const file = n === 1 ? `${base}.${ext}` : `${base}-${n}.${ext}`;
-    try {
-      await fs.writeFile(resolve(PHOTOS_DIR, file), photo.buffer, {
-        flag: 'wx',
-      });
-      return PHOTOS_URL_PREFIX + file;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    }
-  }
-  throw new Error(`No free file name for ${base}`);
+  return PHOTO_FILES.save(
+    photo.buffer,
+    name,
+    photoExtension(photo.buffer)!,
+    hidden,
+    'member',
+  );
 }
 
-// Absolute path of an uploaded photo, or null for anything outside the
-// members folder and for the shared placeholder.
+// Absolute path of an uploaded photo, public or hidden, or null for
+// anything outside the members folders and for the shared placeholder.
 export function photoFilePath(publicPath: string | undefined): string | null {
-  if (!publicPath?.startsWith(PHOTOS_URL_PREFIX)) return null;
-  const name = publicPath.slice(PHOTOS_URL_PREFIX.length);
-  const absolute = resolve(PHOTOS_DIR, name);
-  if (!absolute.startsWith(PHOTOS_DIR + sep) || KEEP.has(name)) return null;
-  return absolute;
+  return PHOTO_FILES.filePath(publicPath);
 }
 
-export async function deletePhoto(publicPath: string | undefined) {
-  const absolute = photoFilePath(publicPath);
-  if (!absolute) return;
-  await fs.unlink(absolute).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw error;
-  });
+export function deletePhoto(publicPath: string | undefined) {
+  return PHOTO_FILES.delete(publicPath);
 }

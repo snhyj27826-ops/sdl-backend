@@ -8,10 +8,7 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import {
-  DOCUMENT_CATEGORIES,
-  DocumentCategory,
-} from '../document.schema';
+import { DOCUMENT_CATEGORIES, DocumentCategory } from '../document.schema';
 
 class LocalizedDocumentTitleDto {
   @IsString()
