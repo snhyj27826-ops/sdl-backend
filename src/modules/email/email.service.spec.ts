@@ -170,6 +170,23 @@ describe('EmailService', () => {
     });
   });
 
+  it('sendStaffInviteEmail sends the link in Macedonian and Serbian', async () => {
+    const link = 'https://admin.sdl.org.mk/invite#abc';
+    await build().sendStaffInviteEmail(
+      'ana@sdl.mk',
+      link,
+      new Date('2026-12-09T17:30:00Z'),
+    );
+    const mail = transporter.sendMail.mock.calls[0][0];
+    expect(mail.to).toBe('ana@sdl.mk');
+    expect(mail.subject).toBe('Покана за СДЛ Администрација');
+    expect(mail.text.split(link)).toHaveLength(3);
+    // Skopje time, in both languages.
+    expect(mail.text).toContain('Врската важи до 09.12.2026');
+    expect(mail.text).toContain('18:30');
+    expect(mail.text).toContain('Веза важи до');
+  });
+
   it('sendContactEmail sends to the party inbox with reply-to', async () => {
     await build().sendContactEmail({
       name: 'Ana',

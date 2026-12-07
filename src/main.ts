@@ -75,6 +75,17 @@ async function bootstrap() {
       message: { message: 'Too many login attempts. Please try again later.' },
     }),
   );
+  // Invitation links: a token is 32 random bytes, so this only slows down
+  // someone trying many.
+  app.use(
+    '/api/auth/invite',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+    }),
+  );
   app.use(
     '/api/auth/2fa',
     rateLimit({

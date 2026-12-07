@@ -81,17 +81,13 @@ export class StaffController {
     return this.staff.setPermissions(admin.userId, id, dto.permissions);
   }
 
-  @Post(':id/reset-password')
+  // A new emailed link to choose a password; the current one stops working.
+  @Post(':id/invite')
   @HttpCode(200)
   @UseGuards(StepUpGuard)
-  @Audited({
-    area: 'staff',
-    action: 'reset-password',
-    model: 'User',
-    label: email,
-  })
-  resetPassword(@CurrentAdmin() admin: AdminUser, @Param('id') id: string) {
-    return this.staff.resetPassword(admin.userId, id);
+  @Audited({ area: 'staff', action: 'invite', model: 'User', label: email })
+  sendInvite(@CurrentAdmin() admin: AdminUser, @Param('id') id: string) {
+    return this.staff.sendInvite(admin.userId, id);
   }
 
   @Post(':id/reset-2fa')

@@ -33,6 +33,22 @@ export class TwoFactor {
 
 export const TwoFactorSchema = SchemaFactory.createForClass(TwoFactor);
 
+// A one-time link for a new staff member (or a password reset) to choose
+// their own password. Only the SHA-256 of the token is stored.
+@Schema({ _id: false })
+export class Invite {
+  @Prop({ required: true, select: false })
+  tokenHash: string;
+
+  @Prop({ required: true })
+  expiresAt: Date;
+
+  @Prop({ required: true })
+  sentAt: Date;
+}
+
+export const InviteSchema = SchemaFactory.createForClass(Invite);
+
 @Schema()
 export class User {
   @Prop({
@@ -82,6 +98,10 @@ export class User {
   // sign in, and its open sessions stop at the next request.
   @Prop()
   disabledAt?: Date;
+
+  // Open invitation; removed once the password is chosen.
+  @Prop({ type: InviteSchema })
+  invite?: Invite;
 
   // Last completed sign-in to sdl-admin (password and 2FA code).
   @Prop()
