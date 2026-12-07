@@ -6,6 +6,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { isTwoFactorDisabled } from './modules/auth/two-factor-switch';
+import { corsOrigins } from './common/cors-origins';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -109,7 +110,8 @@ async function bootstrap() {
       message: { message: 'Too many changes. Please try again later.' },
     }),
   );
-  app.enableCors();
+  // Sign-in uses a bearer token, never cookies, so credentials stay off.
+  app.enableCors({ origin: corsOrigins() });
   app.setGlobalPrefix('api');
   app.useGlobalInterceptors(new LoggingInterceptor());
   app.useGlobalFilters(new AllExceptionsFilter());

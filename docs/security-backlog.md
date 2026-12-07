@@ -35,6 +35,13 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 - 2026-12-07: `sdl-test-backend` now runs `npm run typecheck` before the
   tests. `src/app.module.spec.ts` fails on a broken module import, so plain
   `npm test` catches one too.
+- 2026-12-07: CORS allows only the SDL sites, plus localhost:4200/4300 when
+  `NODE_ENV=development`; `CORS_ORIGINS` adds more. In production no
+  page calls the API cross-origin, so nothing changes for users.
+- 2026-12-07: the backend, website and internal-dev deploys use
+  `rsync --delete` instead of `scp`. The website deploys first list any
+  server file that would be deleted, other than old Angular bundles, and ask
+  before deleting it.
 
 ## Check on the server now
 
@@ -49,10 +56,9 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
       `db.users.find({ role: { $in: ['admin', 'membership_admin'] } }, { email: 1, role: 1 })`
       and delete them. They no longer open anything, but they are dead
       credentials.
-- [ ] **Stale build files.** The backend deploy copies with `scp` and does
-      not delete old files, so remove the stale folder by hand:
-      `rm -r /var/www/sdl-backend/dist/modules/content-admin`. It is not
-      loaded, so this is only clean-up.
+- [x] **Stale build files.** Nothing to do by hand any more. Since
+      2026-12-07 the backend deploy syncs `dist/` with `rsync --delete`, so
+      the next `sdl-deploy-backend` removes `dist/modules/content-admin`.
 
 ## High
 
@@ -80,11 +86,6 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
     changed fields (for members, without the personal data itself).
   - Write the entries from an interceptor on the admin controllers.
   - Show the log in sdl-admin only with the `all` permission.
-- [ ] **CORS allowlist.** `app.enableCors()` allows every origin. Limit it
-      to `https://sdl.org.mk`, `https://internal-dev.sdl.org.mk`,
-      `https://admin.sdl.org.mk` and, in development, `http://localhost:4200`
-      and `http://localhost:4300`. The risk is low because tokens are not
-      cookies.
 - [ ] **Hidden files are still public.** Unpublished documents and photos
       stay under `/uploads/...` and open for anyone who knows or guesses the
       URL; the slug names are predictable. Options:
@@ -93,9 +94,6 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 - [ ] **Alert on failed sign-ins.** Repeated failed logins, 2FA lockouts and
       429s are only in `journalctl`. Send an email to the owner when an
       account locks, or when there are more than N failures an hour.
-- [ ] **Deploy with `rsync --delete`** instead of `scp`, so deleted code
-      does not stay on the server (see "Stale build files" above).
-
 ## Low
 
 - [ ] **Sign-out does not revoke the token.** It stays valid for up to 10
