@@ -28,6 +28,17 @@ describe('AuthService', () => {
       );
     });
 
+    it('refuses a turned-off account like a wrong password', async () => {
+      const hash = await bcrypt.hash('secret', 4);
+      userService.findOne.mockResolvedValue({
+        password: hash,
+        disabledAt: new Date(),
+      });
+      await expect(service.validateUser('a@b.c', 'secret')).rejects.toThrow(
+        new UnauthorizedException('Invalid email or password'),
+      );
+    });
+
     it('returns the user without the password when it matches', async () => {
       const hash = await bcrypt.hash('secret', 4);
       userService.findOne.mockResolvedValue({
@@ -298,6 +309,17 @@ describe('JwtStrategy', () => {
       role: 'staff',
       permissions: ['videos'],
     });
+  });
+
+  it('ends the sessions of a turned-off account', async () => {
+    userService.findOne.mockResolvedValue({
+      role: 'staff',
+      permissions: ['all'],
+      disabledAt: new Date(),
+    });
+    await expect(
+      strategy.validate({ username: 'a@b.c', sub: 'id1' }),
+    ).resolves.toBeNull();
   });
 
   it('gives an account without permissions an empty list', async () => {

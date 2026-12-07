@@ -78,6 +78,15 @@ export class User {
   @Prop({ type: TwoFactorSchema, default: () => ({}) })
   twoFactor: TwoFactor;
 
+  // Set when an owner turns the staff account off in sdl-admin. It cannot
+  // sign in, and its open sessions stop at the next request.
+  @Prop()
+  disabledAt?: Date;
+
+  // Last completed sign-in to sdl-admin (password and 2FA code).
+  @Prop()
+  lastSignInAt?: Date;
+
   @Prop({ default: Date.now() })
   createdAt: Date;
 

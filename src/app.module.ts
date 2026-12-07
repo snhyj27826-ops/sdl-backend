@@ -15,6 +15,7 @@ import { mongoConfig } from './common/mongo-config';
 import { MembershipModule } from './modules/membership/membership.module';
 import { LinkPreviewModule } from './modules/link-preview/link-preview.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { StaffModule } from './modules/staff/staff.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { AuditModule } from './modules/audit/audit.module';
     MembershipModule,
     LinkPreviewModule,
     AuditModule,
+    StaffModule,
   ],
   controllers: [AppController],
   providers: [AppService],

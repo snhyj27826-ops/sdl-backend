@@ -5,7 +5,10 @@ import { OrganizationAdminController } from '../content/organization/organizatio
 import { VideosAdminController } from '../content/videos/videos.controller';
 import { MembershipController } from '../membership/membership.controller';
 import { ProfileController } from '../membership/profile/profile.controller';
+import { StaffController } from '../staff/staff.controller';
 import { AUDIT_KEY, AuditOptions } from './audited.decorator';
+import { StepUpGuard } from '../auth/step-up.guard';
+import { PERMISSIONS_KEY } from '../../common/decorators/permissions.decorator';
 
 const CONTROLLERS = [
   MembershipController,
@@ -13,6 +16,7 @@ const CONTROLLERS = [
   VideosAdminController,
   DocumentsAdminController,
   OrganizationAdminController,
+  StaffController,
 ];
 
 const READS = [RequestMethod.GET, RequestMethod.HEAD, RequestMethod.OPTIONS];
@@ -56,11 +60,60 @@ describe('audited endpoints', () => {
   );
 
   it('never keeps values for members or staff accounts', () => {
-    for (const controller of [MembershipController, ProfileController]) {
+    for (const controller of [
+      MembershipController,
+      ProfileController,
+      StaffController,
+    ]) {
       for (const { name } of changingHandlers(controller)) {
         expect(options(controller, name).values).toBeFalsy();
       }
     }
+  });
+
+  it('names staff accounts by email and records their permissions', async () => {
+    const meta = (
+      name: string,
+      before: Record<string, unknown> | null,
+      after: Record<string, unknown> | null,
+    ) =>
+      options(StaffController, name).meta?.({
+        params: {},
+        result: undefined,
+        before,
+        after,
+        load: async () => null,
+      });
+    for (const name of ['create', 'setPermissions', 'disable', 'enable']) {
+      expect(
+        options(StaffController, name).label?.({ email: 'ana@sdl.mk' }),
+      ).toBe('ana@sdl.mk');
+    }
+    expect(
+      await meta('create', null, { permissions: ['videos', 'members'] }),
+    ).toEqual({ permissions: 'videos, members' });
+    expect(
+      await meta(
+        'setPermissions',
+        { permissions: ['all'] },
+        { permissions: ['videos'] },
+      ),
+    ).toEqual({ from: 'all', to: 'videos' });
+    expect(await meta('setPermissions', null, null)).toEqual({
+      from: undefined,
+      to: undefined,
+    });
+  });
+
+  it('asks for a fresh 2FA code before every staff account change', () => {
+    for (const { handler } of changingHandlers(StaffController)) {
+      const guards: unknown[] =
+        Reflect.getMetadata('__guards__', handler) ?? [];
+      expect(guards).toContain(StepUpGuard);
+    }
+    expect(Reflect.getMetadata(PERMISSIONS_KEY, StaffController)).toEqual([
+      'all',
+    ]);
   });
 
   it('names website content by its Macedonian title', () => {

@@ -23,7 +23,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       return null;
     }
     const user = await this.userService.findOne(payload.username);
-    if (!user) {
+    // A turned-off account loses its open sessions at once.
+    if (!user || user.disabledAt) {
       return null;
     }
     // Role and permissions are read from the database, not the token, so a

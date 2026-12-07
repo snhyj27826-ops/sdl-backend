@@ -6,6 +6,7 @@ import { Permission } from '../modules/auth/roles.enum';
 import { User, UserSchema } from '../modules/user/user.schema';
 import {
   createOrUpdateAdmin,
+  enableAccount,
   optionValue,
   parsePermissions,
   resetPassword,
@@ -148,5 +149,20 @@ describe('admin accounts', () => {
       .lean();
     expect(user.twoFactor).toEqual({ enabled: false, failedAttempts: 0 });
     await expect(resetTwoFactor(users, 'nobody@sdl.mk')).rejects.toThrow();
+  });
+
+  it('turns a turned-off account back on', async () => {
+    await createOrUpdateAdmin(users, 'ana@sdl.mk', [Permission.Members]);
+    await users.updateOne(
+      { email: 'ana@sdl.mk' },
+      { $set: { disabledAt: new Date() } },
+    );
+
+    await enableAccount(users, 'ana@sdl.mk');
+
+    expect((await find('ana@sdl.mk')).disabledAt).toBeUndefined();
+    await expect(enableAccount(users, 'nobody@sdl.mk')).rejects.toThrow(
+      /no staff account/,
+    );
   });
 });

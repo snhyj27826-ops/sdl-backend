@@ -14,12 +14,14 @@ import { toDataURL } from 'qrcode';
 import { User, UserDocument } from '../user/user.schema';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
+import { Role } from './roles.enum';
 
 const ISSUER = 'SDL';
 const STEP_SECONDS = 30;
 const CHALLENGE_TTL = '5m';
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCK_MINUTES = 15;
+export const STEP_UP_MINUTES = 5;
 
 // Accepts the previous, current and next code, for phones whose clock is a
 // little off.
@@ -98,12 +100,86 @@ export class TwoFactorService {
   // the normal login token.
   async verify(challengeToken: string, code: string, ip?: string) {
     const { _id } = await this.userFromChallenge(challengeToken);
-    const user = await this.users
-      .findById(_id)
-      .select('+twoFactor.secret +twoFactor.pendingSecret')
-      .exec();
+    const user = await this.withSecrets(_id);
     const state = user.twoFactor ?? ({} as User['twoFactor']);
+    const enable: Record<string, unknown> = {};
+    const unset: Record<string, 1> = {};
+    if (!state.enabled) {
+      enable['twoFactor.enabled'] = true;
+      enable['twoFactor.secret'] = state.pendingSecret;
+      enable['twoFactor.enabledAt'] = new Date();
+      unset['twoFactor.pendingSecret'] = 1;
+    }
+    await this.useCode(
+      user,
+      code,
+      ip,
+      true,
+      {
+        ...enable,
+        lastSignInAt: new Date(),
+      },
+      unset,
+    );
 
+    await this.signInEvent(user, 'signed-in', ip);
+    return this.authService.login(user.toObject());
+  }
+
+  // A fresh code from an admin who is already signed in, before a sensitive
+  // change (staff accounts). Returns a token that proves it for 5 minutes,
+  // so a stolen open session alone cannot make those changes.
+  async stepUp(userId: string, code: string, ip?: string) {
+    const user = await this.withSecrets(userId).catch(() => null);
+    if (!user || user.role !== Role.Staff || user.disabledAt) {
+      throw fail('challenge-expired', 'Sign in again.');
+    }
+    await this.useCode(user, code, ip, false);
+    const expiresAt = new Date(Date.now() + STEP_UP_MINUTES * 60_000);
+    return {
+      stepUpToken: await this.jwt.signAsync(
+        { sub: String(user._id), purpose: 'step-up' },
+        { secret: this.stepUpSecret(), expiresIn: `${STEP_UP_MINUTES}m` },
+      ),
+      expiresAt,
+    };
+  }
+
+  // Whether `token` is a step-up token of this user that has not expired.
+  async isSteppedUp(token: unknown, userId: string): Promise<boolean> {
+    if (typeof token !== 'string' || !token) {
+      return false;
+    }
+    try {
+      const payload = await this.jwt.verifyAsync<{
+        sub?: string;
+        purpose?: string;
+      }>(token, { secret: this.stepUpSecret() });
+      return payload.purpose === 'step-up' && payload.sub === userId;
+    } catch {
+      return false;
+    }
+  }
+
+  private withSecrets(id: unknown) {
+    return this.users
+      .findById(id)
+      .select('+twoFactor.secret +twoFactor.pendingSecret')
+      .orFail()
+      .exec();
+  }
+
+  // Accepts a correct code once, counting wrong ones towards the lockout.
+  // `set` and `unset` are applied in the same update as the accepted code.
+  private async useCode(
+    user: UserDocument,
+    code: string,
+    ip: string | undefined,
+    allowPending: boolean,
+    set: Record<string, unknown> = {},
+    unset: Record<string, 1> = {},
+  ) {
+    const state = user.twoFactor ?? ({} as User['twoFactor']);
     if (state.lockedUntil && state.lockedUntil > new Date()) {
       throw new HttpException(
         {
@@ -114,7 +190,11 @@ export class TwoFactorService {
       );
     }
 
-    const secret = state.enabled ? state.secret : state.pendingSecret;
+    const secret = state.enabled
+      ? state.secret
+      : allowPending
+        ? state.pendingSecret
+        : undefined;
     if (!secret) {
       throw new BadRequestException({
         reason: 'setup-required',
@@ -128,17 +208,6 @@ export class TwoFactorService {
       throw fail('invalid-code', 'The code is not correct.');
     }
 
-    const update: Record<string, unknown> = {
-      'twoFactor.lastUsedStep': step,
-      'twoFactor.failedAttempts': 0,
-    };
-    const unset: Record<string, 1> = { 'twoFactor.lockedUntil': 1 };
-    if (!state.enabled) {
-      update['twoFactor.enabled'] = true;
-      update['twoFactor.secret'] = secret;
-      update['twoFactor.enabledAt'] = new Date();
-      unset['twoFactor.pendingSecret'] = 1;
-    }
     // Only one request can use a given code, even if two arrive together.
     const accepted = await this.users.updateOne(
       {
@@ -148,14 +217,18 @@ export class TwoFactorService {
           { 'twoFactor.lastUsedStep': { $lt: step } },
         ],
       },
-      { $set: update, $unset: unset },
+      {
+        $set: {
+          ...set,
+          'twoFactor.lastUsedStep': step,
+          'twoFactor.failedAttempts': 0,
+        },
+        $unset: { ...unset, 'twoFactor.lockedUntil': 1 },
+      },
     );
     if (!accepted.modifiedCount) {
       throw fail('invalid-code', 'The code is not correct.');
     }
-
-    await this.signInEvent(user, 'signed-in', ip);
-    return this.authService.login(user.toObject());
   }
 
   private signInEvent(user: UserDocument, action: string, ip?: string) {
@@ -221,7 +294,7 @@ export class TwoFactorService {
       throw fail('challenge-expired', 'Sign in again.');
     }
     const user = await this.users.findById(payload.sub).exec();
-    if (!user) {
+    if (!user || user.disabledAt) {
       throw fail('challenge-expired', 'Sign in again.');
     }
     return user;
@@ -231,5 +304,9 @@ export class TwoFactorService {
   // from it, so a challenge token is never accepted as a login.
   private challengeSecret(): string {
     return `${this.config.get<string>('JWT_SECRET')}:two-factor-challenge`;
+  }
+
+  private stepUpSecret(): string {
+    return `${this.config.get<string>('JWT_SECRET')}:step-up`;
   }
 }

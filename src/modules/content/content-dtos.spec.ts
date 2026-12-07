@@ -2,6 +2,7 @@ import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { AdminDocumentDto } from './documents/dto/admin-document.dto';
 import { ListVideosQueryDto } from './videos/dto/video.dto';
 import { ListAuditQueryDto } from '../audit/dto/list-audit-query.dto';
+import { CreateStaffDto, SetPermissionsDto } from '../staff/staff.dto';
 
 // The same options the controllers use.
 const pipe = new ValidationPipe({
@@ -79,5 +80,48 @@ describe('ListAuditQueryDto', () => {
     await expect(
       run(ListAuditQueryDto, { pageSize: '1000' }, 'query'),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('staff account DTOs', () => {
+  it('keeps areas in a fixed order, and `all` on its own', async () => {
+    expect(
+      (
+        await run(SetPermissionsDto, {
+          permissions: ['documents', 'members', 'documents'],
+        })
+      ).permissions,
+    ).toEqual(['members', 'documents']);
+    expect(
+      (await run(SetPermissionsDto, { permissions: ['videos', 'all'] }))
+        .permissions,
+    ).toEqual(['all']);
+  });
+
+  it('rejects unknown or no permissions, and fields like role', async () => {
+    for (const permissions of [[], ['god'], ['videos', 'god'], 'all']) {
+      await expect(
+        run(SetPermissionsDto, { permissions }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    await expect(
+      run(CreateStaffDto, {
+        email: 'a@sdl.mk',
+        permissions: ['videos'],
+        role: 'staff',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      run(CreateStaffDto, { email: 'not-email', permissions: ['videos'] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('normalizes the email', async () => {
+    const dto = await run(CreateStaffDto, {
+      email: '  Ana@SDL.mk ',
+      firstName: ' Ана ',
+      permissions: ['videos'],
+    });
+    expect(dto).toMatchObject({ email: 'ana@sdl.mk', firstName: 'Ана' });
   });
 });

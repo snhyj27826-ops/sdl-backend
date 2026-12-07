@@ -23,6 +23,10 @@ export class AuthService {
     if (!user || !(await bcrypt.compare(password ?? '', user.password))) {
       throw new UnauthorizedException('Invalid email or password');
     }
+    // A turned-off staff account gets the same answer as a wrong password.
+    if (user.disabledAt) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
 
     const validatedUser = user.toObject();
     delete validatedUser.password;
