@@ -3,6 +3,7 @@
 # Run on the server as root:   bash upgrade-node.sh [major]
 # Going back is the same command with the old major, e.g. `bash upgrade-node.sh 20`.
 set -Eeuo pipefail
+trap 'echo "!! Stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 MAJOR="${1:-26}"
 BACKEND=/var/www/sdl-backend
@@ -22,7 +23,9 @@ curl -fsSL "https://deb.nodesource.com/setup_${MAJOR}.x" -o /tmp/nodesource_setu
 bash /tmp/nodesource_setup.sh
 rm -f /tmp/nodesource_setup.sh
 # The exact version, so that going back to an older major works too.
-VERSION="$(apt-cache madison nodejs | awk -v m="$MAJOR" '$3 ~ "^"m"\\." { print $3; exit }')"
+# awk reads the whole list: stopping early would kill apt-cache (SIGPIPE),
+# and with pipefail that ended the script without a word.
+VERSION="$(apt-cache madison nodejs | awk -v m="$MAJOR" '!v && $3 ~ "^"m"\\." { v = $3 } END { print v }')"
 if [[ -z "$VERSION" ]]; then
   echo "No nodejs $MAJOR.x package found." >&2
   exit 1
