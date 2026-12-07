@@ -14,7 +14,6 @@ describe('UserService', () => {
   }));
   Object.assign(UserModel, {
     findOne: jest.fn().mockReturnValue({ exec }),
-    find: jest.fn().mockReturnValue({ exec }),
   });
   const service = new UserService(UserModel as never);
 
@@ -22,11 +21,6 @@ describe('UserService', () => {
     exec.mockResolvedValue({ email: 'a@b.c' });
     await expect(service.findOne('a@b.c')).resolves.toEqual({ email: 'a@b.c' });
     expect((UserModel as any).findOne).toHaveBeenCalledWith({ email: 'a@b.c' });
-  });
-
-  it('findAll returns every user', async () => {
-    exec.mockResolvedValue([1, 2]);
-    await expect(service.findAll()).resolves.toEqual([1, 2]);
   });
 
   it('create hashes the password before saving', async () => {
@@ -44,12 +38,7 @@ describe('UserService', () => {
 });
 
 describe('UserController', () => {
-  const userService = { findAll: jest.fn().mockResolvedValue(['u']) };
-  const controller = new UserController(userService as never);
-
-  it('findAll delegates to the service', async () => {
-    await expect(controller.findAll()).resolves.toEqual(['u']);
-  });
+  const controller = new UserController();
 
   it('profile returns the injected user', () => {
     expect(controller.profile({ id: 1 })).toEqual({ id: 1 });

@@ -163,7 +163,9 @@ describe('AuthController', () => {
     const admin = { _id: 'id1', email: 'a@b.c', role: 'staff' };
     authService.validateUser.mockResolvedValueOnce(admin);
     twoFactorService.challenge.mockClear();
+    const nodeEnv = process.env.NODE_ENV;
     process.env.TWO_FACTOR_DISABLED = 'true';
+    process.env.NODE_ENV = 'development';
     try {
       await expect(
         controller.login({ email: 'a@b.c', password: 'x' }),
@@ -171,6 +173,7 @@ describe('AuthController', () => {
       expect(twoFactorService.challenge).not.toHaveBeenCalled();
     } finally {
       delete process.env.TWO_FACTOR_DISABLED;
+      process.env.NODE_ENV = nodeEnv;
     }
   });
 
@@ -291,15 +294,15 @@ describe('RolesGuard', () => {
 
   it('checks the user role against @Roles', () => {
     class Target {
-      @Roles(Role.Admin)
+      @Roles(Role.Staff)
       handler() {}
     }
     const handler = Target.prototype.handler;
-    expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual([Role.Admin]);
+    expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual([Role.Staff]);
 
     expect(
       guard.canActivate(
-        mockExecutionContext({ user: { role: 'admin' } }, handler),
+        mockExecutionContext({ user: { role: 'staff' } }, handler),
       ),
     ).toBe(true);
     expect(

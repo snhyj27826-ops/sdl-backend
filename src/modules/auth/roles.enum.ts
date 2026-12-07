@@ -1,6 +1,5 @@
 export enum Role {
   User = 'user',
-  Admin = 'admin',
   // Can sign in to sdl-admin. What they may do there is set by their
   // permissions. Created by hand on the server with
   // `node dist/cli/create-admin.js`; never through registration.
