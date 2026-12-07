@@ -87,6 +87,36 @@ sdl-test-backend() {
   }
 }
 
+# Uploads a build folder with rsync --delete, so files dropped from the build
+# are removed on the server too. Old Angular bundles (main-XXXXXXXX.js,
+# chunk-*.js, styles-*.css, media/*) go quietly. Any other file that would be
+# deleted may have been put there by hand (robots.txt, a verification file),
+# so it is listed and needs a yes. Without it, nothing is uploaded.
+#   sdl-sync-build <local dir/> <remote dir/>
+sdl-sync-build() {
+  local src="$1" dest="$2" deletions unexpected answer
+
+  deletions="$(rsync -az --delete --dry-run --itemize-changes \
+    "$src" "$SDL_VPS_HOST:$dest" | sed -n 's/^\*deleting  *//p')" || return
+
+  unexpected="$(printf '%s\n' "$deletions" \
+    | grep -vE '(^|/)[A-Za-z0-9_]+-[A-Z0-9]{8}\.(js|css)$|(^|/)media/|/$' \
+    | grep -v '^$')"
+
+  if [[ -n "$unexpected" ]]; then
+    echo "These files are on the server but not in the new build:"
+    printf '%s\n' "$unexpected" | sed 's/^/  /'
+    printf 'Delete them? (a backup was made) [y/N] '
+    read -r answer
+    if [[ "$answer" != [yY] ]]; then
+      echo "Nothing uploaded. Add them to the project, or answer y to delete them." >&2
+      return 1
+    fi
+  fi
+
+  rsync -az --delete "$src" "$SDL_VPS_HOST:$dest"
+}
+
 sdl-build-frontend() {
   if [[ ! -d "$SDL_FRONTEND_DIR" ]]; then
     echo "Frontend project not found: $SDL_FRONTEND_DIR" >&2
@@ -110,8 +140,8 @@ sdl-deploy-frontend() {
   sdl-frontend-backup || return
 
   echo "Uploading production frontend..."
-  scp -r "$SDL_FRONTEND_DIR"/dist/frontend/. \
-    "$SDL_VPS_HOST:$SDL_FRONTEND_REMOTE/" || return
+  sdl-sync-build "$SDL_FRONTEND_DIR"/dist/frontend/ \
+    "$SDL_FRONTEND_REMOTE/" || return
 
   ssh "$SDL_VPS_HOST" \
     "chown -R www-data:www-data '$SDL_FRONTEND_REMOTE'" || return
@@ -125,8 +155,8 @@ sdl-deploy-dev() {
   sdl-dev-frontend-backup || return
 
   echo "Uploading dev frontend..."
-  scp -r "$SDL_FRONTEND_DIR"/dist/frontend/browser/. \
-    "$SDL_VPS_HOST:$SDL_DEV_FRONTEND_REMOTE/" || return
+  sdl-sync-build "$SDL_FRONTEND_DIR"/dist/frontend/browser/ \
+    "$SDL_DEV_FRONTEND_REMOTE/" || return
 
   ssh "$SDL_VPS_HOST" \
     "chown -R sdl:sdl '$SDL_DEV_FRONTEND_REMOTE'" || return
@@ -289,9 +319,13 @@ sdl-deploy-backend() {
   ssh "$SDL_VPS_HOST" \
     "cp -a '$SDL_BACKEND_REMOTE' '${SDL_BACKEND_REMOTE}.backup-${stamp}'" || return
 
+  # dist/ is pure build output, so --delete is safe there: code removed from
+  # the project no longer lingers on the server. .env, assets/ and uploads
+  # sit outside dist/ and are never touched.
   echo "Uploading backend build and package files..."
   (cd "$SDL_BACKEND_DIR" && \
-    scp -r dist package.json package-lock.json \
+    rsync -az --delete dist/ "$SDL_VPS_HOST:$SDL_BACKEND_REMOTE/dist/" && \
+    rsync -az package.json package-lock.json \
       "$SDL_VPS_HOST:$SDL_BACKEND_REMOTE/") || return
 
   echo "Installing dependencies and restarting backend..."
