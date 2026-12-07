@@ -45,17 +45,26 @@ organization) on 2026-12-07. Tick an item off or delete it when it is done.
 
 ## Check on the server now
 
-- [ ] **NODE_ENV and proxy settings.** `ssh sdl-vps` and run:
-      `grep -E '^(NODE_ENV|TRUST_PROXY_HOPS|TWO_FACTOR_DISABLED)=' /var/www/sdl-backend/.env; systemctl show sdl-backend -p Environment`.
-      You want `NODE_ENV=production`, `TRUST_PROXY_HOPS=1` (nginx is one hop)
-      and no `TWO_FACTOR_DISABLED`.
-  - If `TRUST_PROXY_HOPS` is 0, every visitor seems to come from 127.0.0.1
-    and they all share one rate-limit bucket. Then 20 failed logins by
-    anyone lock out everyone for 15 minutes.
-- [ ] **Leftover `admin` accounts.** Find them with
-      `db.users.find({ role: { $in: ['admin', 'membership_admin'] } }, { email: 1, role: 1 })`
-      and delete them. They no longer open anything, but they are dead
-      credentials.
+- [x] **NODE_ENV.** Checked 2026-12-07: `production`, both in `.env` and
+      in the systemd unit. `TWO_FACTOR_DISABLED` is not set.
+- [ ] **TRUST_PROXY_HOPS.** On 2026-12-07 it was `0`, so every visitor seems
+      to come from 127.0.0.1 and they all share one rate-limit bucket. Then 20
+      failed logins by anyone lock out everyone for 15 minutes.
+  - All three nginx `/api/` blocks set `X-Forwarded-For`, so `1` is right.
+  - **But switch only after the BIND_ADDRESS deploy below.** Until then,
+    port 3000 is open to the internet and a made-up `X-Forwarded-For` would
+    be trusted.
+  - Steps:
+    1. `sed -i 's/^TRUST_PROXY_HOPS=0$/TRUST_PROXY_HOPS=1/' /var/www/sdl-backend/.env`
+    2. `systemctl restart sdl-backend`
+- [ ] **Port 3000 was open to the internet.** Found 2026-12-07: the backend
+      listened on `*:3000`, ufw is inactive, and
+      `http://169.58.109.107:3000/api/videos` answered 200. That is the API
+      without nginx and without TLS.
+  - Since 2026-12-07 the backend listens on `127.0.0.1` (`BIND_ADDRESS`).
+  - After deploying, check that `ss -ltnp | grep 3000` shows
+    `127.0.0.1:3000`, and that the URL above no longer answers from outside.
+- [x] **Leftover `admin` accounts.** Checked 2026-12-07: none.
 - [x] **Stale build files.** Nothing to do by hand any more. Since
       2026-12-07 the backend deploy syncs `dist/` with `rsync --delete`, so
       the next `sdl-deploy-backend` removes `dist/modules/content-admin`.
