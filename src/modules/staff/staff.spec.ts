@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { getModelToken } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { Model } from 'mongoose';
-import { authenticator } from 'otplib';
+import { generateSync } from 'otplib';
 import { createMongoTestingModule } from '../../test-utils/mongo-memory';
 import { mockExecutionContext } from '../../test-utils/mongoose-mock';
 import { AuditEntry, AuditEntrySchema } from '../audit/audit.schema';
@@ -403,7 +403,7 @@ describe('staff accounts', () => {
       const user = await account(email, ['all']);
       const { challengeToken } = await twoFactor.challenge(user);
       const { secret } = await twoFactor.setup(challengeToken);
-      await twoFactor.verify(challengeToken, authenticator.generate(secret));
+      await twoFactor.verify(challengeToken, generateSync({ secret }));
       // The sign-in used this step's code; the next one is needed.
       await users.updateOne(
         { _id: user._id },
@@ -425,7 +425,7 @@ describe('staff accounts', () => {
 
       const { stepUpToken, expiresAt } = await twoFactor.stepUp(
         id(user),
-        authenticator.generate(secret),
+        generateSync({ secret }),
       );
 
       expect(expiresAt.getTime() - Date.now()).toBeGreaterThan(4 * 60_000);
@@ -442,7 +442,7 @@ describe('staff accounts', () => {
         status: 401,
         reason: 'invalid-code',
       });
-      const code = authenticator.generate(secret);
+      const code = generateSync({ secret });
       await twoFactor.stepUp(id(user), code);
       expect((await reasonOf(twoFactor.stepUp(id(user), code))).reason).toBe(
         'invalid-code',
@@ -464,11 +464,8 @@ describe('staff accounts', () => {
         { $set: { disabledAt: new Date() } },
       );
       expect(
-        (
-          await reasonOf(
-            twoFactor.stepUp(id(user), authenticator.generate(secret)),
-          )
-        ).reason,
+        (await reasonOf(twoFactor.stepUp(id(user), generateSync({ secret }))))
+          .reason,
       ).toBe('challenge-expired');
     });
 
@@ -489,7 +486,7 @@ describe('staff accounts', () => {
       const { user, secret } = await enrolled();
       const { stepUpToken } = await twoFactor.stepUp(
         id(user),
-        authenticator.generate(secret),
+        generateSync({ secret }),
       );
       const guard = new StepUpGuard(twoFactor);
       const request = (headers: Record<string, string>) =>

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { getModelToken } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { authenticator } from 'otplib';
+import { generateSync } from 'otplib';
 import { createMongoTestingModule } from '../../test-utils/mongo-memory';
 import { User, UserDocument, UserSchema } from '../user/user.schema';
 import { UserService } from '../user/user.service';
@@ -87,7 +87,7 @@ describe('TwoFactorService', () => {
     const user = await admin();
     const { challengeToken } = await service.challenge(user);
     const { secret } = await service.setup(challengeToken);
-    await service.verify(challengeToken, authenticator.generate(secret));
+    await service.verify(challengeToken, generateSync({ secret }));
     // The code just used is spent; later tests start from a clean slate.
     await users.updateOne(
       { _id: user._id },
@@ -111,13 +111,13 @@ describe('TwoFactorService', () => {
     const setup = await service.setup(challengeToken);
     expect(setup.secret).toMatch(/^[A-Z2-7]{32}$/);
     expect(setup.otpauthUrl).toBe(
-      `otpauth://totp/SDL:ana%40sdl.org.mk?secret=${setup.secret}&period=30&digits=6&algorithm=SHA1&issuer=SDL`,
+      `otpauth://totp/SDL:ana%40sdl.org.mk?secret=${setup.secret}&issuer=SDL`,
     );
     expect(setup.qrCode).toMatch(/^data:image\/png;base64,/);
 
     const result = await service.verify(
       challengeToken,
-      authenticator.generate(setup.secret),
+      generateSync({ secret: setup.secret }),
       '203.0.113.7',
     );
     expect(await audit.find({}, { _id: 0, at: 0 }).lean()).toEqual([
@@ -175,7 +175,7 @@ describe('TwoFactorService', () => {
   it('rejects wrong, malformed and reused codes', async () => {
     const { user, secret } = await enrolled();
     const { challengeToken } = await service.challenge(user);
-    const code = authenticator.generate(secret);
+    const code = generateSync({ secret });
     const wrong = code === '000000' ? '111111' : '000000';
 
     expect(await reasonOf(service.verify(challengeToken, wrong))).toEqual({
@@ -200,7 +200,7 @@ describe('TwoFactorService', () => {
   it('lets only one of two simultaneous requests use a code', async () => {
     const { user, secret } = await enrolled();
     const { challengeToken } = await service.challenge(user);
-    const code = authenticator.generate(secret);
+    const code = generateSync({ secret });
 
     const results = await Promise.allSettled([
       service.verify(challengeToken, code),
@@ -212,7 +212,7 @@ describe('TwoFactorService', () => {
   it(`locks for ${LOCK_MINUTES} minutes after ${MAX_FAILED_ATTEMPTS} wrong codes`, async () => {
     const { user, secret } = await enrolled();
     const { challengeToken } = await service.challenge(user);
-    const code = authenticator.generate(secret);
+    const code = generateSync({ secret });
     const wrong = code === '000000' ? '111111' : '000000';
 
     // Enrolling signed in once; only what follows matters here.
