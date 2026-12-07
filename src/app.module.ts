@@ -47,7 +47,7 @@ import { StaffModule } from './modules/staff/staff.module';
 export class AppModule {
   configure(consumer: MiddlewareConsumer) {
     consumer.apply(LoggerMiddleware).forRoutes({
-      path: '*',
+      path: '{*splat}',
       method: RequestMethod.ALL,
     });
   }
