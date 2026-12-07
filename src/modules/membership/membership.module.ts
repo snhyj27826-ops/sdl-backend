@@ -5,6 +5,7 @@ import {
   ApplicationFormSchema,
 } from '../application-form/application-form.schema';
 import { MembershipController } from './membership.controller';
+import { ProfileController } from './profile/profile.controller';
 import { Counter, CounterSchema } from './members/counter.schema';
 import { MemberDocumentsService } from './members/member-documents.service';
 import { Member, MemberSchema } from './members/member.schema';
@@ -27,7 +28,7 @@ import { User, UserSchema } from '../user/user.schema';
       { name: User.name, schema: UserSchema },
     ]),
   ],
-  controllers: [MembershipController],
+  controllers: [MembershipController, ProfileController],
   providers: [
     MembersService,
     MemberDocumentsService,

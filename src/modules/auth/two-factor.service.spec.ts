@@ -70,7 +70,7 @@ describe('TwoFactorService', () => {
     return users.create({
       email: 'ana@sdl.org.mk',
       password: 'hash',
-      role: 'membership_admin',
+      role: 'staff',
     });
   }
 
@@ -114,7 +114,7 @@ describe('TwoFactorService', () => {
     const payload = jwt.verify(result.accessToken, { secret: 'jwt-secret' });
     expect(payload).toMatchObject({
       username: 'ana@sdl.org.mk',
-      role: 'membership_admin',
+      role: 'staff',
     });
 
     const saved = await users

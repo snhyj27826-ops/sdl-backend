@@ -59,7 +59,11 @@ export class User {
   @Prop({ default: 'user' })
   role: string;
 
-  // Profile of a membership admin, edited by themselves in sdl-admin.
+  // Areas of sdl-admin a staff account may use (see Permission).
+  @Prop({ type: [String], default: undefined })
+  permissions?: string[];
+
+  // Profile of a staff account, edited by themselves in sdl-admin.
   @Prop()
   phoneNumber?: string;
 

@@ -66,9 +66,10 @@ export class AuthController {
       loginDto.password,
     );
 
-    // Membership admins see personal data, so they also need a code from
-    // their authenticator app. The password alone only gets a challenge.
-    if (user.role === Role.MembershipAdmin) {
+    // Staff accounts reach personal data or the public website, so they
+    // also need a code from their authenticator app. The password alone only
+    // gets a challenge.
+    if (user.role === Role.Staff) {
       // validateUser returns the plain document, which includes _id.
       return this.twoFactorService.challenge(
         user as typeof user & { _id: string },

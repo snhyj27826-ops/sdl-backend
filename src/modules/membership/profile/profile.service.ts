@@ -14,6 +14,7 @@ import { ChangePasswordDto, UpdateProfileDto } from './profile.dto';
 export interface AdminProfile {
   email: string;
   role: string;
+  permissions: string[];
   firstName: string;
   lastName: string;
   phoneNumber: string;
@@ -24,7 +25,7 @@ export interface AdminProfile {
 
 const OPTIONAL_TEXT = ['phoneNumber', 'partyRole'] as const;
 
-// The signed-in membership admin's own details.
+// The signed-in staff member's own details.
 @Injectable()
 export class ProfileService {
   constructor(
@@ -51,7 +52,7 @@ export class ProfileService {
 
     const user = await this.users
       .findOneAndUpdate(
-        { _id: userId, role: Role.MembershipAdmin },
+        { _id: userId, role: Role.Staff },
         { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
         { returnDocument: 'after' },
       )
@@ -98,7 +99,7 @@ export class ProfileService {
 
   private async load(userId: string) {
     const user = await this.users
-      .findOne({ _id: userId, role: Role.MembershipAdmin })
+      .findOne({ _id: userId, role: Role.Staff })
       .lean()
       .exec()
       .catch(() => null);
@@ -111,6 +112,7 @@ function toProfile(user: User): AdminProfile {
   return {
     email: user.email,
     role: user.role,
+    permissions: user.permissions ?? [],
     firstName: user.firstName ?? '',
     lastName: user.lastName ?? '',
     phoneNumber: user.phoneNumber ?? '',

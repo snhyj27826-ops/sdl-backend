@@ -19,10 +19,10 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { createReadStream } from 'fs';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { Role } from '../auth/roles.enum';
-import { RolesGuard } from '../auth/roles.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { Permission } from '../auth/roles.enum';
 import { AdminUser, CurrentAdmin } from './admin-user';
 import {
   ListMembersQueryDto,
@@ -41,8 +41,6 @@ import {
   ScannedFormsService,
   UploadedPdf,
 } from './scans/scanned-forms.service';
-import { ChangePasswordDto, UpdateProfileDto } from './profile/profile.dto';
-import { ProfileService } from './profile/profile.service';
 import { MemberSyncService } from './sync/member-sync.service';
 
 const SCAN_STATUSES: ScannedFormStatus[] = ['pending', 'confirmed'];
@@ -55,9 +53,10 @@ async function pdfStream(path: string, fileName: string) {
   });
 }
 
+// Personal data of party members: staff with the `members` permission only.
 @Controller('admin')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.MembershipAdmin)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@RequirePermissions(Permission.Members)
 @UsePipes(
   new ValidationPipe({
     transform: true,
@@ -71,34 +70,7 @@ export class MembershipController {
     private readonly documents: MemberDocumentsService,
     private readonly scans: ScannedFormsService,
     private readonly sync: MemberSyncService,
-    private readonly profile: ProfileService,
   ) {}
-
-  // ---- The signed-in admin ----
-
-  @Get('me')
-  me(@CurrentAdmin() admin: AdminUser) {
-    return this.profile.get(admin.userId);
-  }
-
-  @Patch('me')
-  updateMe(@CurrentAdmin() admin: AdminUser, @Body() dto: UpdateProfileDto) {
-    return this.profile.update(admin.userId, dto);
-  }
-
-  @Post('me/password')
-  @HttpCode(204)
-  changePassword(
-    @CurrentAdmin() admin: AdminUser,
-    @Body() dto: ChangePasswordDto,
-  ) {
-    return this.profile.changePassword(admin.userId, dto);
-  }
-
-  @Get('municipalities')
-  municipalities() {
-    return this.profile.municipalitySuggestions();
-  }
 
   // ---- Members ----
 

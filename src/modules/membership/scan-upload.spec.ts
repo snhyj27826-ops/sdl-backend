@@ -2,11 +2,10 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import { MemberDocumentsService } from './members/member-documents.service';
 import { MembersService } from './members/members.service';
 import { MembershipController } from './membership.controller';
-import { ProfileService } from './profile/profile.service';
 import { ScannedFormsService } from './scans/scanned-forms.service';
 import { MemberSyncService } from './sync/member-sync.service';
 
@@ -23,7 +22,6 @@ describe('Scan upload over HTTP', () => {
         { provide: MembersService, useValue: {} },
         { provide: MemberDocumentsService, useValue: {} },
         { provide: MemberSyncService, useValue: {} },
-        { provide: ProfileService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -33,7 +31,7 @@ describe('Scan upload over HTTP', () => {
           return true;
         },
       })
-      .overrideGuard(RolesGuard)
+      .overrideGuard(PermissionsGuard)
       .useValue({ canActivate: () => true })
       .compile();
     app = module.createNestApplication();

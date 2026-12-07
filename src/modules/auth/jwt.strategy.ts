@@ -26,10 +26,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user) {
       return null;
     }
+    // Role and permissions are read from the database, not the token, so a
+    // change applies to the next request.
     return {
       userId: payload.sub,
       email: payload.username,
-      role: payload.role,
+      role: user.role,
+      permissions: user.permissions ?? [],
     };
   }
 }

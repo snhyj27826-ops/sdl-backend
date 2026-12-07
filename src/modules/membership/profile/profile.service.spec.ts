@@ -39,7 +39,7 @@ describe('ProfileService', () => {
       await users.create({
         email: 'ana@sdl.mk',
         password: await bcrypt.hash('old-password', 4),
-        role: 'membership_admin',
+        role: 'staff',
         ...extra,
       })
     )._id.toString();
@@ -54,7 +54,8 @@ describe('ProfileService', () => {
     });
     expect(await service.get(id)).toEqual({
       email: 'ana@sdl.mk',
-      role: 'membership_admin',
+      role: 'staff',
+      permissions: [],
       firstName: '',
       lastName: '',
       phoneNumber: '',
@@ -95,7 +96,7 @@ describe('ProfileService', () => {
     });
     const stored = await users.findById(id).lean();
     expect(stored.phoneNumber).toBeUndefined();
-    expect(stored.role).toBe('membership_admin');
+    expect(stored.role).toBe('staff');
   });
 
   it('cleans the municipality list and rejects unknown fields', async () => {

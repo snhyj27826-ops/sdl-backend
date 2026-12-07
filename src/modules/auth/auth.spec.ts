@@ -105,7 +105,7 @@ describe('AuthService', () => {
         email: 'a@b.c',
         password: 'x',
         firstName: 'A',
-        role: 'membership_admin',
+        role: 'staff',
       });
 
       expect(userService.create).toHaveBeenCalledWith({
@@ -147,8 +147,8 @@ describe('AuthController', () => {
     expect(authService.login).toHaveBeenCalledWith({ email: 'a@b.c' });
   });
 
-  it('asks membership admins for a code instead of logging them in', async () => {
-    const admin = { _id: 'id1', email: 'a@b.c', role: 'membership_admin' };
+  it('asks staff for a code instead of logging them in', async () => {
+    const admin = { _id: 'id1', email: 'a@b.c', role: 'staff' };
     authService.validateUser.mockResolvedValueOnce(admin);
     authService.login.mockClear();
 
@@ -206,11 +206,26 @@ describe('JwtStrategy', () => {
     expect(userService.findOne).not.toHaveBeenCalled();
   });
 
-  it('maps the payload to the request user', async () => {
-    userService.findOne.mockResolvedValue({});
+  it('takes the role and permissions from the database, not the token', async () => {
+    userService.findOne.mockResolvedValue({
+      role: 'staff',
+      permissions: ['videos'],
+    });
     await expect(
       strategy.validate({ username: 'a@b.c', sub: 'id1', role: 'admin' }),
-    ).resolves.toEqual({ userId: 'id1', email: 'a@b.c', role: 'admin' });
+    ).resolves.toEqual({
+      userId: 'id1',
+      email: 'a@b.c',
+      role: 'staff',
+      permissions: ['videos'],
+    });
+  });
+
+  it('gives an account without permissions an empty list', async () => {
+    userService.findOne.mockResolvedValue({ role: 'user' });
+    await expect(
+      strategy.validate({ username: 'a@b.c', sub: 'id1' }),
+    ).resolves.toMatchObject({ role: 'user', permissions: [] });
   });
 });
 

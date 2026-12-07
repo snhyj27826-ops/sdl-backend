@@ -1,14 +1,15 @@
 import { StreamableFile } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY } from '../../common/decorators/roles.decorator';
-import { Role } from '../auth/roles.enum';
+import { PERMISSIONS_KEY } from '../../common/decorators/permissions.decorator';
+import { Permission } from '../auth/roles.enum';
 import { MembershipController } from './membership.controller';
 
 describe('MembershipController', () => {
   const admin = {
     userId: 'u1',
     email: 'admin@sdl.mk',
-    role: 'membership_admin',
+    role: 'staff',
+    permissions: ['members'],
   };
   const members = {
     list: jest.fn().mockResolvedValue('list'),
@@ -38,37 +39,17 @@ describe('MembershipController', () => {
     status: jest.fn().mockReturnValue('status'),
     sync: jest.fn().mockResolvedValue('synced'),
   };
-  const profile = {
-    get: jest.fn().mockResolvedValue('profile'),
-    update: jest.fn().mockResolvedValue('updated-profile'),
-    changePassword: jest.fn().mockResolvedValue(undefined),
-    municipalitySuggestions: jest.fn().mockResolvedValue(['Центар']),
-  };
   const controller = new MembershipController(
     members as never,
     documents as never,
     scans as never,
     sync as never,
-    profile as never,
   );
 
-  it('is limited to membership admins', () => {
-    expect(new Reflector().get(ROLES_KEY, MembershipController)).toEqual([
-      Role.MembershipAdmin,
+  it('is limited to staff with the members permission', () => {
+    expect(new Reflector().get(PERMISSIONS_KEY, MembershipController)).toEqual([
+      Permission.Members,
     ]);
-  });
-
-  it('delegates the profile endpoints for the signed-in admin', async () => {
-    expect(await controller.me(admin)).toBe('profile');
-    expect(profile.get).toHaveBeenCalledWith('u1');
-    expect(await controller.updateMe(admin, { firstName: 'А' })).toBe(
-      'updated-profile',
-    );
-    expect(profile.update).toHaveBeenCalledWith('u1', { firstName: 'А' });
-    const passwords = { currentPassword: 'a', newPassword: 'b' };
-    await controller.changePassword(admin, passwords);
-    expect(profile.changePassword).toHaveBeenCalledWith('u1', passwords);
-    expect(await controller.municipalities()).toEqual(['Центар']);
   });
 
   it('delegates member endpoints', async () => {
