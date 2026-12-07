@@ -4,6 +4,7 @@ import { AppModule } from './app.module';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
 import { isTwoFactorDisabled } from './modules/auth/two-factor-switch';
 
 async function bootstrap() {
@@ -12,7 +13,28 @@ async function bootstrap() {
   if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0) {
     throw new Error('TRUST_PROXY_HOPS must be a non-negative integer');
   }
-  app.getHttpAdapter().getInstance().set('trust proxy', trustProxyHops);
+  const express = app.getHttpAdapter().getInstance();
+  express.set('trust proxy', trustProxyHops);
+  express.disable('x-powered-by');
+  // Security headers. The API answers JSON, uploaded files and a script-free
+  // preview page for crawlers, so nothing it serves needs to run code or be
+  // framed. Uploaded images stay loadable from other origins: sdl-admin
+  // (admin.sdl.org.mk, and localhost:4300 locally) shows member photos.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'none'"],
+          formAction: ["'none'"],
+        },
+      },
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      frameguard: { action: 'deny' },
+    }),
+  );
   app.use(
     '/api/contact',
     rateLimit({
@@ -60,6 +82,31 @@ async function bootstrap() {
       standardHeaders: true,
       legacyHeaders: false,
       message: { message: 'Too many attempts. Please try again later.' },
+    }),
+  );
+  // Every sdl-admin call, per address: enough for a busy working session,
+  // too few to copy out the member list or flood the disk with uploads if a
+  // signed-in session falls into the wrong hands. Changes have their own,
+  // lower limit.
+  app.use(
+    '/api/admin',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 1500,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { message: 'Too many requests. Please try again later.' },
+    }),
+  );
+  app.use(
+    '/api/admin',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 300,
+      skip: (req) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { message: 'Too many changes. Please try again later.' },
     }),
   );
   app.enableCors();

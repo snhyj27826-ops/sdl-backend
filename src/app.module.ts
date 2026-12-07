@@ -7,7 +7,6 @@ import { UserModule } from './modules/user/user.module';
 import { MongooseModule } from '@nestjs/mongoose';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
 import { ContentModule } from './modules/content/content.module';
-import { ContentAdminModule } from './modules/content-admin/content-admin.module';
 import { UPLOADS_DIR } from './common/paths';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { ApplicationFormModule } from './modules/application-form/application-form.module';
@@ -33,7 +32,6 @@ import { LinkPreviewModule } from './modules/link-preview/link-preview.module';
     AuthModule,
     UserModule,
     ContentModule,
-    ContentAdminModule,
     ApplicationFormModule,
     ContactModule,
     MembershipModule,

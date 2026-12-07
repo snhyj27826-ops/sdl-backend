@@ -22,8 +22,4 @@ export class UserService {
     });
     return newUser.save();
   }
-
-  async findAll() {
-    return this.userModel.find().exec();
-  }
 }

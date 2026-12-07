@@ -1,8 +1,9 @@
 // Two-factor sign-in can be switched off for local development only, with
-// TWO_FACTOR_DISABLED=true in the backend's .env. It is ignored whenever
-// NODE_ENV is "production", so a copied .env cannot turn it off on a server.
+// TWO_FACTOR_DISABLED=true in the backend's .env. It works only when NODE_ENV
+// is exactly "development": a server with NODE_ENV unset, misspelled or
+// "production" keeps two-factor on, even with a copied local .env.
 export function isTwoFactorDisabled(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  return env.TWO_FACTOR_DISABLED === 'true' && env.NODE_ENV !== 'production';
+  return env.TWO_FACTOR_DISABLED === 'true' && env.NODE_ENV === 'development';
 }
