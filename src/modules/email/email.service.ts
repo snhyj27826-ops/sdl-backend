@@ -146,6 +146,21 @@ export class EmailService implements OnModuleInit {
     });
   }
 
+  // Security alert for the owners, e.g. a locked account. Already written
+  // in Macedonian and Serbian by the caller.
+  async sendSecurityAlertEmail(
+    to: string[],
+    subject: string,
+    text: string,
+  ): Promise<void> {
+    await this.getTransporter().sendMail({
+      from: this.getFromAddress(),
+      to,
+      subject,
+      text,
+    });
+  }
+
   async sendContactEmail(data: {
     name: string;
     email: string;

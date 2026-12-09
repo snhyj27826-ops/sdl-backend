@@ -116,10 +116,20 @@ Nothing open.
       Hiding or publishing moves the file; files that were hidden before
       the fix are moved when the backend starts. Also, nginx now refuses
       `/uploads/applications/` as a second layer.
-- [ ] **Alert on failed sign-ins.** Wrong passwords, wrong codes and
-      lockouts are now in the audit log, but nobody is told about them. Email
-      the owner when an account locks, or when there are more than N failures
-      an hour. `AuditService.record` is the natural place for it.
+- [x] **Alert on failed sign-ins.** Done 2026-12-09
+      (`audit/sign-in-alerts.service.ts`). Every active owner (`all`) gets an
+      email in Macedonian and Serbian:
+  - when an account locks after 5 wrong authenticator codes. The code is
+    asked only after a correct password, so the email says the password
+    may be known;
+  - when staff accounts have more than 10 failed sign-ins (wrong password,
+    wrong code, turned-off account) in an hour, listing accounts and IPs.
+    Then at most one such email an hour.
+
+  Mail is sent in the background: a slow or broken SMTP server never delays
+  or fails a sign-in, it is only logged. Failures for addresses that are not
+  staff accounts are not recorded, so they do not count; the login rate
+  limit covers those.
 - [ ] **Log who viewed member records.** The audit log records changes, not
       reads. A GDPR access log would record who opened which member, scan
       or application PDF.

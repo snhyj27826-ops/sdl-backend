@@ -14,13 +14,14 @@ import { toDataURL } from 'qrcode';
 import { User, UserDocument } from '../user/user.schema';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
+import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from './lockout';
 import { Role } from './roles.enum';
+
+export { LOCK_MINUTES, MAX_FAILED_ATTEMPTS };
 
 const ISSUER = 'SDL';
 const STEP_SECONDS = 30;
 const CHALLENGE_TTL = '5m';
-export const MAX_FAILED_ATTEMPTS = 5;
-export const LOCK_MINUTES = 15;
 export const STEP_UP_MINUTES = 5;
 
 export interface TwoFactorChallenge {
