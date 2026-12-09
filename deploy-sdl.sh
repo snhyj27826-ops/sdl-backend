@@ -6,7 +6,7 @@
 # export SDL_VPS_HOST="${SDL_VPS_HOST:-root@169.58.109.107}"
 export SDL_VPS_HOST="${SDL_VPS_HOST:-sdl-vps}"
 export SDL_FRONTEND_DIR="${SDL_FRONTEND_DIR:-$HOME/Workspace/sdl-frontend}"
-export SDL_BACKEND_DIR="${SDL_BACKEND_DIR:-$HOME/sdl-backend}"
+export SDL_BACKEND_DIR="${SDL_BACKEND_DIR:-$HOME/Workspace/sdl-backend}"
 export SDL_NEWS_DIR="${SDL_NEWS_DIR:-$HOME/Workspace/sdl-news}"
 export SDL_ADMIN_DIR="${SDL_ADMIN_DIR:-$HOME/Workspace/sdl-admin}"
 
