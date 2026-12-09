@@ -170,6 +170,20 @@ describe('EmailService', () => {
     });
   });
 
+  it('sendSecurityAlertEmail sends the given text to every recipient', async () => {
+    await build().sendSecurityAlertEmail(
+      ['a@sdl.mk', 'b@sdl.mk'],
+      'СДЛ: заклучена сметка',
+      'текст',
+    );
+    expect(transporter.sendMail).toHaveBeenCalledWith({
+      from: 'noreply@example.com',
+      to: ['a@sdl.mk', 'b@sdl.mk'],
+      subject: 'СДЛ: заклучена сметка',
+      text: 'текст',
+    });
+  });
+
   it('sendStaffInviteEmail sends the link in Macedonian and Serbian', async () => {
     const link = 'https://admin.sdl.org.mk/invite#abc';
     await build().sendStaffInviteEmail(

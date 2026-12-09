@@ -5,6 +5,9 @@ import { AuditController } from './audit.controller';
 import { AuditInterceptor } from './audit.interceptor';
 import { AuditEntry, AuditEntrySchema } from './audit.schema';
 import { AuditService } from './audit.service';
+import { SignInAlertsService } from './sign-in-alerts.service';
+import { EmailModule } from '../email/email.module';
+import { User, UserSchema } from '../user/user.schema';
 
 // Global, so sign-in code anywhere can record events.
 @Global()
@@ -12,11 +15,14 @@ import { AuditService } from './audit.service';
   imports: [
     MongooseModule.forFeature([
       { name: AuditEntry.name, schema: AuditEntrySchema },
+      { name: User.name, schema: UserSchema },
     ]),
+    EmailModule,
   ],
   controllers: [AuditController],
   providers: [
     AuditService,
+    SignInAlertsService,
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
   exports: [AuditService],
