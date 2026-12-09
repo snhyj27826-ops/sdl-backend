@@ -176,7 +176,6 @@ Nothing open.
 - [ ] **The nightly member sync is not logged.** Only a sync started from
       sdl-admin appears in the audit log. The 3 a.m. automatic run could be
       logged with the actor "Систем".
-- [ ] **Site history (timeline).** Before 2026-12-07 it could be edited
-      only through the removed `admin/content/history` endpoints. If it needs
-      editing, add it to sdl-admin with its own permission, like the other
-      sections.
+- [x] **Site history (timeline).** Done 2026-12-09: edited in sdl-admin
+      (`/history`) with its own `history` permission, audited like the other
+      sections. Images of hidden entries live in `uploads/hidden/timeline`.

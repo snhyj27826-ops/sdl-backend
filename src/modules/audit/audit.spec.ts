@@ -405,6 +405,7 @@ describe('the all permission', () => {
         Permission.Videos,
         Permission.Documents,
         Permission.Organization,
+        Permission.History,
       ]),
     ).toBe(false);
   });

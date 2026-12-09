@@ -2,6 +2,7 @@ import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { DocumentsAdminController } from '../content/documents/documents-admin.controller';
 import { OrganizationAdminController } from '../content/organization/organization-admin.controller';
+import { TimelineAdminController } from '../content/timeline/timeline-admin.controller';
 import { VideosAdminController } from '../content/videos/videos.controller';
 import { MembershipController } from '../membership/membership.controller';
 import { ProfileController } from '../membership/profile/profile.controller';
@@ -16,6 +17,7 @@ const CONTROLLERS = [
   VideosAdminController,
   DocumentsAdminController,
   OrganizationAdminController,
+  TimelineAdminController,
   StaffController,
 ];
 
@@ -126,9 +128,12 @@ describe('audited endpoints', () => {
       const video = options(VideosAdminController, name);
       const document = options(DocumentsAdminController, name);
       const official = options(OrganizationAdminController, name);
+      const history = options(TimelineAdminController, name);
       expect(video.label?.(title)).toBe('Колегиум');
       expect(document.label?.(localized)).toBe('Статут');
       expect(official.label?.(localized)).toBe('Саша');
+      expect(history.label?.(localized)).toBe('Статут');
+      expect(history.label?.({})).toBeUndefined();
       expect(document.label?.({})).toBeUndefined();
       expect(official.label?.({})).toBeUndefined();
     }
