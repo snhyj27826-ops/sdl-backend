@@ -4,6 +4,7 @@ import { OrganizationModule } from './organization/organization.module';
 import { MediaModule } from './media/media.module';
 import { DocumentsModule } from './documents/documents.module';
 import { VideosModule } from './videos/videos.module';
+import { TranslateModule } from './translate/translate.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { VideosModule } from './videos/videos.module';
     MediaModule,
     DocumentsModule,
     VideosModule,
+    TranslateModule,
   ],
 })
 export class ContentModule {}
