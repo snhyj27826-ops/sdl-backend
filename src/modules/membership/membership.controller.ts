@@ -43,6 +43,12 @@ import {
 } from './scans/scanned-forms.service';
 import { MemberSyncService } from './sync/member-sync.service';
 import { Audited } from '../audit/audited.decorator';
+import {
+  AccessContext,
+  Accessed,
+  numbersOf,
+} from '../audit/accessed.decorator';
+import { isValidObjectId, Types } from 'mongoose';
 
 // Internal bookkeeping on member records, not edited by people.
 const MEMBER_SKIP = [
@@ -53,6 +59,21 @@ const MEMBER_SKIP = [
 ];
 const memberNumber = (record: { memberNumber?: unknown }) =>
   record.memberNumber;
+
+// Members whose `sources` hold this id. The id is converted by hand: Mongoose
+// does not cast ids inside the `sources` array in a filter.
+const membersFrom =
+  (field: 'applicationId' | 'scannedFormId', param: string) =>
+  ({ params, memberNumbers }: AccessContext) =>
+    isValidObjectId(params[param])
+      ? memberNumbers({
+          [`sources.${field}`]: new Types.ObjectId(params[param]),
+        })
+      : [];
+
+// The member a scanned form was saved as, if it was.
+const scanMember = (scan: unknown) =>
+  numbersOf([(scan as { member?: unknown } | null)?.member]);
 
 const SCAN_STATUSES: ScannedFormStatus[] = ['pending', 'confirmed'];
 
@@ -86,6 +107,14 @@ export class MembershipController {
   // ---- Members ----
 
   @Get('members')
+  @Accessed({
+    // The search text itself is not kept: it can be an EMBG or a phone.
+    action: ({ query }) =>
+      typeof query.search === 'string' && query.search.trim()
+        ? 'search'
+        : 'list',
+    members: ({ result }) => numbersOf(result?.items),
+  })
   listMembers(@Query() query: ListMembersQueryDto) {
     return this.members.list(query);
   }
@@ -96,6 +125,18 @@ export class MembershipController {
   }
 
   @Get('members/duplicates')
+  @Accessed({
+    action: 'duplicates',
+    members: ({ result }) =>
+      numbersOf(
+        (Array.isArray(result) ? result : []).flatMap((member) => [
+          member,
+          ...(member?.duplicateCandidates ?? []).map(
+            (candidate: { member?: unknown }) => candidate?.member,
+          ),
+        ]),
+      ),
+  })
   duplicates() {
     return this.members.listDuplicates();
   }
@@ -133,6 +174,17 @@ export class MembershipController {
   }
 
   @Get('members/:id')
+  @Accessed({
+    action: 'member',
+    // The possible duplicates are shown on the same page.
+    members: ({ result }) =>
+      numbersOf([
+        result,
+        ...(result?.duplicateCandidates ?? []).map(
+          (candidate: { member?: unknown }) => candidate?.member,
+        ),
+      ]),
+  })
   getMember(@Param('id') id: string) {
     return this.members.findById(id);
   }
@@ -184,6 +236,10 @@ export class MembershipController {
   // ---- Website application PDFs ----
 
   @Get('applications/:applicationId/files/:index')
+  @Accessed({
+    action: 'application-file',
+    members: membersFrom('applicationId', 'applicationId'),
+  })
   async applicationFile(
     @Param('applicationId') applicationId: string,
     @Param('index', ParseIntPipe) index: number,
@@ -210,6 +266,11 @@ export class MembershipController {
   }
 
   @Get('scans')
+  @Accessed({
+    action: 'scans',
+    members: ({ result }) =>
+      (Array.isArray(result) ? result : []).flatMap(scanMember),
+  })
   listScans(@Query('status') status?: string) {
     return this.scans.list(
       SCAN_STATUSES.includes(status as ScannedFormStatus)
@@ -219,12 +280,22 @@ export class MembershipController {
   }
 
   @Get('scans/:id')
+  @Accessed({
+    action: 'scan',
+    members: ({ result }) => scanMember(result),
+    scanId: ({ params }) => params.id,
+  })
   getScan(@Param('id') id: string) {
     return this.scans.findById(id);
   }
 
   @Get('scans/:id/file')
   @Header('Cache-Control', 'private, no-store')
+  @Accessed({
+    action: 'scan-file',
+    members: membersFrom('scannedFormId', 'id'),
+    scanId: ({ params }) => params.id,
+  })
   async scanFile(@Param('id') id: string) {
     return pdfStream(await this.scans.filePath(id), `scan-${id}.pdf`);
   }
