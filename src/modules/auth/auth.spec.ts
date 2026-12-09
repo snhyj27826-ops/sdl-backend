@@ -13,11 +13,22 @@ import { ROLES_KEY, Roles } from '../../common/decorators/roles.decorator';
 describe('AuthService', () => {
   const userService = { findOne: jest.fn(), create: jest.fn() };
   const jwtService = { sign: jest.fn().mockReturnValue('signed-token') };
+  const lean = (value: unknown) => ({
+    orFail: () => ({ lean: () => ({ exec: () => Promise.resolve(value) }) }),
+  });
+  const users = {
+    updateOne: jest.fn().mockResolvedValue({}),
+    findOneAndUpdate: jest.fn(),
+  };
   let service: AuthService;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new AuthService(userService as never, jwtService as never);
+    service = new AuthService(
+      userService as never,
+      jwtService as never,
+      users as never,
+    );
   });
 
   describe('validateUser', () => {
@@ -79,7 +90,7 @@ describe('AuthService', () => {
     });
   });
 
-  it('login signs a payload with email, id and role', async () => {
+  it('login signs a payload with email, id, role and session version', async () => {
     const result = await service.login({
       email: 'a@b.c',
       _id: 'id1',
@@ -90,8 +101,38 @@ describe('AuthService', () => {
       username: 'a@b.c',
       sub: 'id1',
       role: 'admin',
+      sv: 0,
     });
     expect(result).toEqual({ accessToken: 'signed-token' });
+    await service.login({ email: 'a@b.c', _id: 'id1', sessionVersion: 4 });
+    expect(jwtService.sign).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sv: 4 }),
+    );
+  });
+
+  it('ends every session by raising the session version', async () => {
+    await service.endSessions('id1');
+    expect(users.updateOne).toHaveBeenCalledWith(
+      { _id: 'id1' },
+      { $inc: { sessionVersion: 1 } },
+    );
+  });
+
+  it('renews this session with the raised version', async () => {
+    users.findOneAndUpdate.mockReturnValue(
+      lean({ email: 'a@b.c', _id: 'id1', role: 'staff', sessionVersion: 3 }),
+    );
+    await expect(service.renewSession('id1')).resolves.toEqual({
+      accessToken: 'signed-token',
+    });
+    expect(users.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'id1' },
+      { $inc: { sessionVersion: 1 } },
+      { returnDocument: 'after' },
+    );
+    expect(jwtService.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ sv: 3 }),
+    );
   });
 
   describe('register', () => {
@@ -142,6 +183,7 @@ describe('AuthService', () => {
 
 describe('AuthController', () => {
   const authService = {
+    endSessions: jest.fn().mockResolvedValue(undefined),
     register: jest.fn().mockResolvedValue({ accessToken: 'r' }),
     validateUser: jest.fn().mockResolvedValue({ email: 'a@b.c' }),
     login: jest.fn().mockResolvedValue({ accessToken: 'l' }),
@@ -259,6 +301,26 @@ describe('AuthController', () => {
     );
   });
 
+  it('signs out by ending every session, logged for staff', async () => {
+    const staff = { userId: 'id1', email: 'ana@sdl.mk', role: 'staff' };
+    await expect(
+      controller.logout({ user: staff }, '203.0.113.7'),
+    ).resolves.toBeUndefined();
+    expect(authService.endSessions).toHaveBeenCalledWith('id1');
+    expect(audit.record).toHaveBeenCalledWith({
+      area: 'sign-in',
+      action: 'signed-out',
+      actorId: 'id1',
+      actorEmail: 'ana@sdl.mk',
+      ip: '203.0.113.7',
+    });
+
+    audit.record.mockClear();
+    await controller.logout({ user: { ...staff, role: 'user' } });
+    expect(authService.endSessions).toHaveBeenCalledTimes(2);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
   it('profile returns the request user', async () => {
     await expect(controller.profile({ user: { id: 1 } })).resolves.toEqual({
       id: 1,
@@ -320,6 +382,25 @@ describe('JwtStrategy', () => {
     await expect(
       strategy.validate({ username: 'a@b.c', sub: 'id1' }),
     ).resolves.toBeNull();
+  });
+
+  it('ends sessions from before a sign-out or reset', async () => {
+    userService.findOne.mockResolvedValue({ role: 'staff', sessionVersion: 2 });
+    for (const sv of [undefined, 0, 1, 3]) {
+      await expect(
+        strategy.validate({ username: 'a@b.c', sub: 'id1', sv }),
+      ).resolves.toBeNull();
+    }
+    await expect(
+      strategy.validate({ username: 'a@b.c', sub: 'id1', sv: 2 }),
+    ).resolves.toMatchObject({ userId: 'id1' });
+  });
+
+  it('accepts tokens from before session versions for untouched accounts', async () => {
+    userService.findOne.mockResolvedValue({ role: 'staff' });
+    await expect(
+      strategy.validate({ username: 'a@b.c', sub: 'id1' }),
+    ).resolves.toMatchObject({ userId: 'id1' });
   });
 
   it('gives an account without permissions an empty list', async () => {

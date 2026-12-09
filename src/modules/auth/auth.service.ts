@@ -8,12 +8,16 @@ import { UserService } from '../user/user.service';
 import { JwtService } from '@nestjs/jwt';
 import { User } from '../user/user.schema';
 import * as bcrypt from 'bcrypt';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { END_SESSIONS, sessionVersion } from './sessions';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly userService: UserService,
     private readonly jwtService: JwtService,
+    @InjectModel(User.name) private readonly users: Model<User>,
   ) {}
 
   async validateUser(email: string, password: string): Promise<User> {
@@ -48,11 +52,30 @@ export class AuthService {
       username: user.email,
       sub: user._id,
       role: user.role,
+      sv: sessionVersion(user),
     };
 
     return {
       accessToken: this.jwtService.sign(payload),
     };
+  }
+
+  // Ends every open session of the account, this one included.
+  async endSessions(userId: string): Promise<void> {
+    await this.users.updateOne({ _id: userId }, END_SESSIONS);
+  }
+
+  // Ends every other session and returns a new token for this one, e.g.
+  // after the admin changed their own password.
+  async renewSession(userId: string): Promise<{ accessToken: string }> {
+    const user = await this.users
+      .findOneAndUpdate({ _id: userId }, END_SESSIONS, {
+        returnDocument: 'after',
+      })
+      .orFail()
+      .lean()
+      .exec();
+    return this.login(user);
   }
 
   async register(registerDto: any): Promise<{ accessToken: string }> {

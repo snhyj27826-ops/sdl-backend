@@ -10,6 +10,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Roles } from '../../../common/decorators/roles.decorator';
+import { AuthService } from '../../auth/auth.service';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { Role } from '../../auth/roles.enum';
 import { RolesGuard } from '../../auth/roles.guard';
@@ -31,7 +32,10 @@ import { Audited } from '../../audit/audited.decorator';
   }),
 )
 export class ProfileController {
-  constructor(private readonly profile: ProfileService) {}
+  constructor(
+    private readonly profile: ProfileService,
+    private readonly auth: AuthService,
+  ) {}
 
   @Get('me')
   me(@CurrentAdmin() admin: AdminUser) {
@@ -50,14 +54,17 @@ export class ProfileController {
     return this.profile.update(admin.userId, dto);
   }
 
+  // Other sessions of the account end; this one gets a new token.
   @Post('me/password')
   @Audited({ area: 'account', action: 'password-changed', target: 'self' })
-  @HttpCode(204)
-  changePassword(
+  @HttpCode(200)
+  async changePassword(
     @CurrentAdmin() admin: AdminUser,
     @Body() dto: ChangePasswordDto,
-  ) {
-    return this.profile.changePassword(admin.userId, dto);
+  ): Promise<{ accessToken: string }> {
+    return this.auth.login(
+      await this.profile.changePassword(admin.userId, dto),
+    );
   }
 
   // Municipalities already on member records, suggested on the profile page.

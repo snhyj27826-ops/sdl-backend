@@ -7,6 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { Model } from 'mongoose';
 import { Role } from '../../auth/roles.enum';
+import { END_SESSIONS } from '../../auth/sessions';
 import { User } from '../../user/user.schema';
 import { Member } from '../members/member.schema';
 import { ChangePasswordDto, UpdateProfileDto } from './profile.dto';
@@ -62,7 +63,9 @@ export class ProfileService {
     return toProfile(user);
   }
 
-  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+  // Returns the account as it is now, for a new login token: the change
+  // ends every open session, the admin's own included.
+  async changePassword(userId: string, dto: ChangePasswordDto) {
     const user = await this.load(userId);
     if (!(await bcrypt.compare(dto.currentPassword, user.password))) {
       throw new BadRequestException({
@@ -76,15 +79,21 @@ export class ProfileService {
         message: 'The new password must differ from the current one.',
       });
     }
-    await this.users.updateOne(
-      { _id: userId },
-      {
-        $set: {
-          password: await bcrypt.hash(dto.newPassword, 10),
-          updatedAt: new Date(),
+    return this.users
+      .findOneAndUpdate(
+        { _id: userId },
+        {
+          $set: {
+            password: await bcrypt.hash(dto.newPassword, 10),
+            updatedAt: new Date(),
+          },
+          ...END_SESSIONS,
         },
-      },
-    );
+        { returnDocument: 'after' },
+      )
+      .orFail()
+      .lean()
+      .exec();
   }
 
   // Municipalities already used on member records, for suggestions.

@@ -100,6 +100,9 @@ describe('staff accounts', () => {
       ...extra,
     });
   const id = (user: { _id: unknown }) => String(user._id);
+  // The account's session version (see auth/sessions.ts).
+  const sessions = async (user: { _id: unknown }) =>
+    (await users.findById(user._id).lean())?.sessionVersion ?? 0;
 
   describe('StaffService', () => {
     it('lists staff only, active first, marking the signed-in owner', async () => {
@@ -223,10 +226,13 @@ describe('staff accounts', () => {
           ])
         ).permissions,
       ).toEqual(['members', 'documents']);
+      expect(await sessions(ana)).toBe(0);
       expect(
         (await staff.disable(id(owner), id(ana))).disabledAt,
       ).toBeInstanceOf(Date);
+      // Turning it back on does not bring the old sessions back.
       expect((await staff.enable(id(owner), id(ana))).disabledAt).toBeNull();
+      expect(await sessions(ana)).toBe(1);
     });
 
     it('a new invitation replaces the password and the earlier link', async () => {
@@ -240,6 +246,7 @@ describe('staff accounts', () => {
 
       const after = await users.findById(ana._id).lean();
       expect(await bcrypt.compare('old-password', after.password)).toBe(false);
+      expect(await sessions(ana)).toBe(2);
       const [first, second] = sentTokens();
       expect((await reasonOf(invites.check(first))).reason).toBe(
         'invite-invalid',
@@ -272,6 +279,7 @@ describe('staff accounts', () => {
         .select('+twoFactor.secret')
         .lean();
       expect(after.twoFactor).toEqual({ enabled: false, failedAttempts: 0 });
+      expect(await sessions(ana)).toBe(1);
     });
 
     it('keeps at least one owner that can sign in', async () => {
@@ -298,6 +306,8 @@ describe('staff accounts', () => {
       const after = await users.findById(other._id).lean();
       expect(after.permissions).toEqual(['all']);
       expect(after.disabledAt).toBeUndefined();
+      // Only the disable that went through ended its sessions.
+      expect(await sessions(other)).toBe(1);
     });
 
     it('answers 404 for unknown ids and non-staff accounts', async () => {
@@ -340,6 +350,8 @@ describe('staff accounts', () => {
       const user = await users.findOne({ email: 'ana@sdl.mk' }).lean();
       expect(await bcrypt.compare('my own password', user.password)).toBe(true);
       expect(user.invite).toBeUndefined();
+      // Sessions end when the link is sent and again when it is used.
+      expect(user.sessionVersion).toBe(2);
       expect(
         (await reasonOf(invites.accept(token, 'another password'))).reason,
       ).toBe('invite-invalid');

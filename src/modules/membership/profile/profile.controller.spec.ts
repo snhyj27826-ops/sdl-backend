@@ -14,10 +14,13 @@ describe('ProfileController', () => {
   const profile = {
     get: jest.fn().mockResolvedValue('profile'),
     update: jest.fn().mockResolvedValue('updated-profile'),
-    changePassword: jest.fn().mockResolvedValue(undefined),
+    changePassword: jest
+      .fn()
+      .mockResolvedValue({ _id: 'u1', sessionVersion: 2 }),
     municipalitySuggestions: jest.fn().mockResolvedValue(['Центар']),
   };
-  const controller = new ProfileController(profile as never);
+  const auth = { login: jest.fn().mockResolvedValue({ accessToken: 'new' }) };
+  const controller = new ProfileController(profile as never, auth as never);
 
   it('is open to all staff, whatever their permissions', () => {
     const reflector = new Reflector();
@@ -33,8 +36,12 @@ describe('ProfileController', () => {
     );
     expect(profile.update).toHaveBeenCalledWith('u1', { firstName: 'А' });
     const passwords = { currentPassword: 'a', newPassword: 'b' };
-    await controller.changePassword(admin, passwords);
+    // A new token for this session; the others end.
+    await expect(controller.changePassword(admin, passwords)).resolves.toEqual({
+      accessToken: 'new',
+    });
     expect(profile.changePassword).toHaveBeenCalledWith('u1', passwords);
+    expect(auth.login).toHaveBeenCalledWith({ _id: 'u1', sessionVersion: 2 });
     expect(await controller.municipalities()).toEqual(['Центар']);
   });
 });

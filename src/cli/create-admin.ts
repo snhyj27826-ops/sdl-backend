@@ -6,6 +6,7 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { Model } from 'mongoose';
 import { mongoConfig } from '../common/mongo-config';
+import { END_SESSIONS } from '../modules/auth/sessions';
 import {
   ALL_PERMISSIONS,
   isPermission,
@@ -120,6 +121,7 @@ export async function resetPassword(
         password: await bcrypt.hash(password, 10),
         updatedAt: new Date(),
       },
+      ...END_SESSIONS,
     },
   );
   return password;
@@ -131,7 +133,10 @@ export async function resetTwoFactor(
 ): Promise<void> {
   const result = await users.updateOne(
     { email, role: Role.Staff },
-    { $set: { twoFactor: { enabled: false, failedAttempts: 0 } } },
+    {
+      $set: { twoFactor: { enabled: false, failedAttempts: 0 } },
+      ...END_SESSIONS,
+    },
   );
   if (!result.matchedCount) {
     throw new Error(`${email} has no staff account.`);

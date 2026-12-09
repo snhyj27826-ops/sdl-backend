@@ -99,6 +99,7 @@ describe('admin accounts', () => {
 
     const user = await find('ana@sdl.mk');
     expect(await bcrypt.compare(password, user.password)).toBe(true);
+    expect(user.sessionVersion).toBe(1);
     await expect(resetPassword(users, 'nobody@sdl.mk')).rejects.toThrow(
       /no staff account/,
     );
@@ -148,6 +149,7 @@ describe('admin accounts', () => {
       .select('+twoFactor.secret')
       .lean();
     expect(user.twoFactor).toEqual({ enabled: false, failedAttempts: 0 });
+    expect(user.sessionVersion).toBe(1);
     await expect(resetTwoFactor(users, 'nobody@sdl.mk')).rejects.toThrow();
   });
 

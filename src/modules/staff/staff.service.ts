@@ -13,6 +13,7 @@ import { ALL_PERMISSIONS, Role } from '../auth/roles.enum';
 import { User, UserDocument } from '../user/user.schema';
 import { CreateStaffDto } from './staff.dto';
 import { StaffInvitesService } from './staff-invites.service';
+import { END_SESSIONS } from '../auth/sessions';
 
 export interface StaffAccount {
   _id: string;
@@ -124,6 +125,7 @@ export class StaffService {
           twoFactor: { enabled: false, failedAttempts: 0 },
           updatedAt: new Date(),
         },
+        ...END_SESSIONS,
       },
     );
     return this.account(actorId, id);
@@ -135,6 +137,9 @@ export class StaffService {
       await this.changeKeepingAnOwner(before, {
         $set: { disabledAt: new Date(), updatedAt: new Date() },
       });
+      // Only once the change stands: a token from before stays dead even if
+      // the account is turned back on within its 10 minutes.
+      await this.users.updateOne({ _id: before._id }, END_SESSIONS);
     }
     return this.account(actorId, id);
   }

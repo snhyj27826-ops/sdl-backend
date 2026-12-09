@@ -99,6 +99,10 @@ export class User {
   @Prop()
   disabledAt?: Date;
 
+  // Raised to end every open session of the account (see auth/sessions.ts).
+  @Prop()
+  sessionVersion?: number;
+
   // Open invitation; removed once the password is chosen.
   @Prop({ type: InviteSchema })
   invite?: Invite;

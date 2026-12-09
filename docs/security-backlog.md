@@ -153,9 +153,20 @@ Nothing open.
       testing against YouTube embeds, Google Fonts and the inline styles
       Angular adds. Start with `Content-Security-Policy-Report-Only`.
 
-- [ ] **Sign-out does not revoke the token.** It stays valid for up to 10
-      minutes. Add a `tokenVersion` on the user that `JwtStrategy` compares,
-      and bump it on sign-out and on password or 2FA reset.
+- [x] **Sign-out does not revoke the token.** Done 2026-12-09
+      (`auth/sessions.ts`). Each account has a session version that every
+      login token carries and every request checks. Raising it ends every
+      open session of the account at its next request:
+  - signing out in sdl-admin (`POST /auth/logout`, in the audit log as
+    "Одјава"). It ends the account's sessions in every tab and device;
+  - changing the own password: the other sessions end, and this tab gets a
+    new token;
+  - a new password link and accepting it, a 2FA reset, turning the account
+    off (it stays signed out if turned back on), and the CLI
+    `--reset-password` and `--reset-2fa`.
+
+  A sign-in waiting for its authenticator code also ends when the version
+  changes. Tokens from before the change keep working until they expire.
 - [ ] **PDF content.** Uploaded PDFs can carry JavaScript or embedded files.
       Only trusted staff upload them, but they could be re-written, for
       example with `qpdf`, or checked for `/JavaScript` and `/EmbeddedFile`.
