@@ -99,6 +99,19 @@ async function bootstrap() {
       message: { message: 'Too many attempts. Please try again later.' },
     }),
   );
+  // AI translation costs money per call: enough for a day of editing, not
+  // for running up a bill from a stolen session.
+  app.use(
+    '/api/admin/translate',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 60,
+      skip: (req) => req.method !== 'POST',
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { message: 'Too many translations. Please try again later.' },
+    }),
+  );
   // Every sdl-admin call, per address: enough for a busy working session,
   // too few to copy out the member list or flood the disk with uploads if a
   // signed-in session falls into the wrong hands. Changes have their own,
