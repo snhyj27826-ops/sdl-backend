@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
 import { Injectable } from '@nestjs/common';
 import { UserService } from '../user/user.service';
+import { sessionVersion } from './sessions';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -25,6 +26,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const user = await this.userService.findOne(payload.username);
     // A turned-off account loses its open sessions at once.
     if (!user || user.disabledAt) {
+      return null;
+    }
+    // Signed out, or the password or 2FA was reset, after this token was
+    // issued.
+    if ((payload.sv ?? 0) !== sessionVersion(user)) {
       return null;
     }
     // Role and permissions are read from the database, not the token, so a

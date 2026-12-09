@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { Role } from '../auth/roles.enum';
 import { EmailService } from '../email/email.service';
 import { User, UserDocument } from '../user/user.schema';
+import { END_SESSIONS } from '../auth/sessions';
 
 export const INVITE_HOURS = 48;
 const DEFAULT_ADMIN_URL = 'https://admin.sdl.org.mk';
@@ -53,6 +54,7 @@ export class StaffInvitesService {
           invite: { tokenHash: hash(token), expiresAt, sentAt: now },
           updatedAt: now,
         },
+        ...END_SESSIONS,
       },
     );
     try {
@@ -90,6 +92,7 @@ export class StaffInvitesService {
             updatedAt: new Date(),
           },
           $unset: { invite: 1 },
+          ...END_SESSIONS,
         },
         { returnDocument: 'after' },
       )

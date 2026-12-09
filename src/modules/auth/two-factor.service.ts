@@ -15,6 +15,7 @@ import { User, UserDocument } from '../user/user.schema';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
 import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from './lockout';
+import { sessionVersion } from './sessions';
 import { Role } from './roles.enum';
 
 export { LOCK_MINUTES, MAX_FAILED_ATTEMPTS };
@@ -58,12 +59,17 @@ export class TwoFactorService {
   async challenge(user: {
     _id: Types.ObjectId | string;
     twoFactor?: { enabled?: boolean };
+    sessionVersion?: number;
   }): Promise<TwoFactorChallenge> {
     return {
       twoFactorRequired: true,
       setupRequired: !user.twoFactor?.enabled,
       challengeToken: await this.jwt.signAsync(
-        { sub: String(user._id), purpose: 'two-factor' },
+        {
+          sub: String(user._id),
+          purpose: 'two-factor',
+          sv: sessionVersion(user),
+        },
         { secret: this.challengeSecret(), expiresIn: CHALLENGE_TTL },
       ),
     };
@@ -293,7 +299,7 @@ export class TwoFactorService {
   }
 
   private async userFromChallenge(token: string) {
-    let payload: { sub?: string; purpose?: string };
+    let payload: { sub?: string; purpose?: string; sv?: number };
     try {
       payload = await this.jwt.verifyAsync(token ?? '', {
         secret: this.challengeSecret(),
@@ -305,7 +311,12 @@ export class TwoFactorService {
       throw fail('challenge-expired', 'Sign in again.');
     }
     const user = await this.users.findById(payload.sub).exec();
-    if (!user || user.disabledAt) {
+    // The password was reset after it was typed in.
+    if (
+      !user ||
+      user.disabledAt ||
+      (payload.sv ?? 0) !== sessionVersion(user)
+    ) {
       throw fail('challenge-expired', 'Sign in again.');
     }
     return user;

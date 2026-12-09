@@ -299,6 +299,22 @@ describe('TwoFactorService', () => {
       });
     });
 
+    it('end when the password or 2FA is reset after the password was typed', async () => {
+      const user = await admin();
+      const { challengeToken } = await service.challenge(user.toObject());
+      await expect(service.setup(challengeToken)).resolves.toBeDefined();
+
+      await users.updateOne({ _id: user._id }, { $inc: { sessionVersion: 1 } });
+      expect(await reasonOf(service.setup(challengeToken))).toEqual({
+        status: 401,
+        reason: 'challenge-expired',
+      });
+      const fresh = await service.challenge(
+        (await users.findById(user._id).lean())!,
+      );
+      await expect(service.setup(fresh.challengeToken)).resolves.toBeDefined();
+    });
+
     it('are not accepted as a login by the API', async () => {
       const { challengeToken } = await service.challenge(await admin());
       const strategy = new JwtStrategy(

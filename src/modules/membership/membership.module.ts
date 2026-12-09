@@ -1,3 +1,4 @@
+import { AuthModule } from '../auth/auth.module';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
@@ -20,6 +21,8 @@ import { User, UserSchema } from '../user/user.schema';
 // in by admins, duplicate review and the documents behind each member.
 @Module({
   imports: [
+    // AuthService: a new token after the admin changes their own password.
+    AuthModule,
     MongooseModule.forFeature([
       { name: Member.name, schema: MemberSchema },
       { name: Counter.name, schema: CounterSchema },

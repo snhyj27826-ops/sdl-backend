@@ -117,7 +117,7 @@ describe('ProfileService', () => {
   describe('changePassword', () => {
     it('changes the password after checking the current one', async () => {
       const id = await admin();
-      await service.changePassword(id, {
+      const returned = await service.changePassword(id, {
         currentPassword: 'old-password',
         newPassword: 'new-password-1',
       });
@@ -125,6 +125,9 @@ describe('ProfileService', () => {
       expect(await bcrypt.compare('new-password-1', stored.password)).toBe(
         true,
       );
+      // Every open session ends; the account comes back for a new token.
+      expect(stored.sessionVersion).toBe(1);
+      expect(returned).toMatchObject({ _id: stored._id, sessionVersion: 1 });
     });
 
     it('refuses a wrong current password or an unchanged one', async () => {

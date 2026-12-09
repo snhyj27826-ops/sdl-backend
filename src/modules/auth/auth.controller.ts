@@ -162,6 +162,27 @@ export class AuthController {
     return this.twoFactorService.stepUp(req.user.userId, dto.code, ip);
   }
 
+  // Signing out ends every open session of the account, this one included,
+  // so a copied token stops working at once instead of after 10 minutes.
+  @Post('logout')
+  @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
+  async logout(
+    @Request() req: { user: { userId: string; email: string; role: string } },
+    @Ip() ip?: string,
+  ): Promise<void> {
+    await this.authService.endSessions(req.user.userId);
+    if (req.user.role === Role.Staff) {
+      await this.audit.record({
+        area: 'sign-in',
+        action: 'signed-out',
+        actorId: req.user.userId,
+        actorEmail: req.user.email,
+        ip,
+      });
+    }
+  }
+
   @Get('/profile')
   @UseGuards(JwtAuthGuard)
   async profile(@Request() req) {

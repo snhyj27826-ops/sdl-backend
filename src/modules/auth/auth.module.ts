@@ -38,6 +38,6 @@ import { User, UserSchema } from '../user/user.schema';
     StepUpGuard,
   ],
   controllers: [AuthController],
-  exports: [TwoFactorService, StepUpGuard],
+  exports: [AuthService, TwoFactorService, StepUpGuard],
 })
 export class AuthModule {}
