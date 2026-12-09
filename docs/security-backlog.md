@@ -130,9 +130,21 @@ Nothing open.
   or fails a sign-in, it is only logged. Failures for addresses that are not
   staff accounts are not recorded, so they do not count; the login rate
   limit covers those.
-- [ ] **Log who viewed member records.** The audit log records changes, not
-      reads. A GDPR access log would record who opened which member, scan
-      or application PDF.
+- [x] **Log who viewed member records.** Done 2026-12-09: the access log
+      (`access_log` collection, "Дневник на пристап" in sdl-admin, `all`
+      permission only). Owners also get a „Кој ги гледал податоците“ link on
+      each member page.
+  - Every successful read of member data is recorded with who, when, the IP
+    and the member numbers shown: the member list and searches, a member's
+    page (with its possible duplicates), the duplicates list, website
+    application PDFs, and the scan list, a scan and its PDF. A scan not
+    yet saved as a member is recorded by its id.
+  - Only member numbers are kept, never the data, and never the search
+    text, which can be an EMBG or a phone number.
+  - Entries are deleted after 2 years, like the audit log. Writing an entry
+    never fails or slows down the request; an error is only logged.
+  - A test fails if a GET endpoint in `MembershipController` has no
+    `@Accessed`, unless it is listed as returning no member data.
 
 ## Low
 
