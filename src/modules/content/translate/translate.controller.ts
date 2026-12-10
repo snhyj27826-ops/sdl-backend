@@ -22,6 +22,7 @@ export const TRANSLATE_PERMISSIONS = [
   Permission.Organization,
   Permission.History,
   Permission.Branches,
+  Permission.News,
 ];
 
 // Staff who hold any one of those areas.

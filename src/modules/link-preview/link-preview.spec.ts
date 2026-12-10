@@ -6,6 +6,8 @@ import {
   OrganizationMemberSchema,
 } from '../content/organization/organization-member.schema';
 import { OrganizationService } from '../content/organization/organization.service';
+import { NewsArticle, NewsArticleSchema } from '../content/news/news.schema';
+import { NewsService } from '../content/news/news.service';
 import { LinkPreviewController } from './link-preview.controller';
 import { renderPreviewHtml } from './link-preview.render';
 import {
@@ -21,39 +23,39 @@ const config = (values: Record<string, string> = {}) => ({
   get: (key: string) => values[key],
 });
 
-const cmsAnswer = (data: unknown[], ok = true) =>
-  ({
-    ok,
-    status: ok ? 200 : 500,
-    json: () => Promise.resolve({ data }),
-  }) as Response;
-
 const localized = (mk: string) => ({ mk, sr: mk, en: mk });
 
 describe('LinkPreviewService', () => {
   let db: Awaited<ReturnType<typeof createMongoTestingModule>>;
   let members: Model<OrganizationMember>;
+  let articles: Model<NewsArticle>;
   let service: LinkPreviewService;
-  let fetchMock: jest.SpyInstance;
 
   beforeAll(async () => {
     db = await createMongoTestingModule(
-      [{ name: OrganizationMember.name, schema: OrganizationMemberSchema }],
-      [OrganizationService],
+      [
+        { name: OrganizationMember.name, schema: OrganizationMemberSchema },
+        { name: NewsArticle.name, schema: NewsArticleSchema },
+      ],
+      [OrganizationService, NewsService],
     );
     members = db.module.get(getModelToken(OrganizationMember.name));
+    articles = db.module.get(getModelToken(NewsArticle.name));
   });
 
-  beforeEach(() => {
-    service = new LinkPreviewService(
-      config() as never,
+  const create = (siteUrl?: string) =>
+    new LinkPreviewService(
+      config(siteUrl ? { SITE_URL: siteUrl } : {}) as never,
       db.module.get(OrganizationService),
+      db.module.get(NewsService),
     );
-    fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(cmsAnswer([]));
+
+  beforeEach(() => {
+    service = create();
   });
 
   afterEach(async () => {
-    fetchMock.mockRestore();
+    jest.restoreAllMocks();
     await db.clear();
   });
   afterAll(() => db.close());
@@ -85,141 +87,89 @@ describe('LinkPreviewService', () => {
     );
   });
 
-  it('honours SITE_URL and STRAPI_URL', async () => {
-    service = new LinkPreviewService(
-      config({
-        SITE_URL: 'https://dev.sdl.mk/',
-        STRAPI_URL: 'https://cms.dev/',
-      }) as never,
-      db.module.get(OrganizationService),
-    );
+  it('honours SITE_URL', async () => {
+    service = create('https://dev.sdl.mk/');
     expect((await service.meta('news')).url).toBe('https://dev.sdl.mk/news');
-    await service.meta('news/a');
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(
-      /^https:\/\/cms\.dev\/api\/articles\?/,
-    );
   });
 
   describe('news articles', () => {
-    const article = {
-      title: 'Прв конгрес',
-      excerpt: '',
-      content: '# Наслов\n\nВо **преполната** сала [линк](https://x.mk) ...',
-      displayPublishedAt: '2026-10-13T21:37:36.573Z',
-      updatedAt: '2026-10-14T08:00:00.000Z',
-      coverImage: {
-        url: '/uploads/cover.jpg',
-        width: 4000,
-        height: 3000,
-        size: 2400,
-        mime: 'image/jpeg',
-        alternativeText: '',
-        formats: {
-          large: {
-            url: '/uploads/large_cover.jpg',
-            width: 1000,
-            height: 750,
-            size: 113,
-          },
-          medium: {
-            url: '/uploads/medium_cover.jpg',
-            width: 750,
-            height: 563,
-            size: 68,
-          },
-        },
-      },
+    const cover = {
+      url: '/uploads/news/prv-kongres-cover.jpg',
+      thumb: '/uploads/news/prv-kongres-cover-small.jpg',
+      width: 1920,
+      height: 1280,
+      size: 250 * 1024,
+      thumbSize: 60 * 1024,
     };
+    const article = (extra: Record<string, unknown> = {}) =>
+      articles.create({
+        slug: 'prv-kongres',
+        title: { mk: 'Прв конгрес', sr: 'Први конгрес', en: 'First congress' },
+        excerpt: localized('Во преполната сала ...'),
+        content: localized('Текст'),
+        cover,
+        isPublished: true,
+        publishedAt: new Date('2026-10-13T21:37:36.573Z'),
+        ...extra,
+      });
 
-    it('shows the title, the text and a cover small enough for WhatsApp', async () => {
-      fetchMock.mockResolvedValueOnce(cmsAnswer([article]));
+    it('shows the Macedonian title, the text and the cover', async () => {
+      const doc = await article();
       const meta = await service.meta('news/prv-kongres');
 
       expect(meta).toMatchObject({
         type: 'article',
         title: 'Прв конгрес',
-        description: 'Наслов Во преполната сала линк ...',
+        description: 'Во преполната сала ...',
         publishedTime: '2026-10-13T21:37:36.573Z',
-        modifiedTime: '2026-10-14T08:00:00.000Z',
+        modifiedTime: doc.updatedAt!.toISOString(),
         image: {
-          url: 'https://cms.sdl.org.mk/uploads/large_cover.jpg',
-          width: 1000,
-          height: 750,
+          url: 'https://sdl.org.mk/uploads/news/prv-kongres-cover.jpg',
+          width: 1920,
+          height: 1280,
           type: 'image/jpeg',
           alt: 'Прв конгрес',
         },
       });
-      const query = new URL(String(fetchMock.mock.calls[0][0])).searchParams;
-      expect(query.get('filters[slug][$eq]')).toBe('prv-kongres');
-      expect(query.get('locale')).toBe('mk');
     });
 
     it('prefers the excerpt and shortens long text at a word', async () => {
-      fetchMock.mockResolvedValueOnce(
-        cmsAnswer([{ ...article, excerpt: 'збор '.repeat(80) }]),
-      );
-      const { description } = await service.meta('news/x');
+      await article({ excerpt: localized('збор '.repeat(80)) });
+      const { description } = await service.meta('news/prv-kongres');
       expect(description.length).toBeLessThanOrEqual(201);
       expect(description).toMatch(/збор…$/);
     });
 
-    it('falls back to a smaller version when the large one is too heavy', async () => {
-      const heavy = {
-        ...article.coverImage,
-        formats: {
-          large: { ...article.coverImage.formats.large, size: 900 },
-          medium: { ...article.coverImage.formats.medium, size: 400 },
-          small: {
-            url: 'https://cdn.x/small.jpg',
-            width: 500,
-            height: 375,
-            size: 350,
-          },
-        },
-      };
-      fetchMock.mockResolvedValueOnce(
-        cmsAnswer([{ ...article, coverImage: heavy }]),
-      );
-      // Nothing is under the limit: the smallest one is used.
-      expect((await service.meta('news/x')).image.url).toBe(
-        'https://cdn.x/small.jpg',
-      );
+    it('uses the small cover when the large one is too heavy for WhatsApp', async () => {
+      await article({ cover: { ...cover, size: 900 * 1024 } });
+      expect((await service.meta('news/prv-kongres')).image).toMatchObject({
+        url: 'https://sdl.org.mk/uploads/news/prv-kongres-cover-small.jpg',
+        width: 800,
+        height: 533,
+      });
     });
 
     it('uses the logo card when there is no cover', async () => {
-      fetchMock.mockResolvedValueOnce(
-        cmsAnswer([{ ...article, coverImage: null, content: '' }]),
-      );
-      const meta = await service.meta('news/x');
+      await article({ cover: undefined });
+      const meta = await service.meta('news/prv-kongres');
       expect(meta.image.url).toBe(
         'https://sdl.org.mk/assets/share/sdl-share.jpg',
       );
-      expect(meta.description).toBe(DEFAULT_DESCRIPTION);
     });
 
-    it('tries Serbian and English when there is no Macedonian version', async () => {
-      fetchMock
-        .mockResolvedValueOnce(cmsAnswer([]))
-        .mockResolvedValueOnce(
-          cmsAnswer([{ ...article, title: 'Први конгрес' }]),
-        );
-      expect((await service.meta('news/x')).title).toBe('Први конгрес');
-      expect(
-        new URL(String(fetchMock.mock.calls[1][0])).searchParams.get('locale'),
-      ).toBe('sr');
-    });
-
-    it('falls back to the news page when the article or the CMS is missing', async () => {
-      expect(await service.meta('news/missing')).toMatchObject({
+    it('falls back to the defaults for a missing or unpublished article', async () => {
+      await article({ isPublished: false });
+      expect(await service.meta('news/prv-kongres')).toMatchObject({
         title: DEFAULT_TITLE,
         type: 'website',
       });
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect((await service.meta('news/missing')).title).toBe(DEFAULT_TITLE);
+    });
 
-      fetchMock.mockResolvedValueOnce(cmsAnswer([], false));
-      expect((await service.meta('news/x')).title).toBe(DEFAULT_TITLE);
-
-      fetchMock.mockRejectedValueOnce(new Error('timeout'));
+    it('falls back to the defaults when the database fails', async () => {
+      jest
+        .spyOn(db.module.get(NewsService), 'findPublishedDocument')
+        .mockRejectedValueOnce(new Error('timeout'));
       expect((await service.meta('news/x')).title).toBe(DEFAULT_TITLE);
     });
   });
@@ -294,10 +244,13 @@ describe('LinkPreviewService', () => {
       '<meta property="og:url" content="https://sdl.org.mk/apply" />',
     );
 
-    fetchMock.mockResolvedValue(cmsAnswer([{ title: 'А' }]));
+    const lookup = jest.spyOn(
+      db.module.get(NewsService),
+      'findPublishedDocument',
+    );
     await service.html('/news/a');
     await service.html('news/a');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the cache bounded', async () => {

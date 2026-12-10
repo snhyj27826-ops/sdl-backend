@@ -11,6 +11,7 @@ export const AUDIT_AREAS = [
   'history',
   'volunteers',
   'branches',
+  'news',
   'account',
   'staff',
   'sign-in',
