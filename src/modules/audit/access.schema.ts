@@ -11,6 +11,7 @@ export const ACCESS_ACTIONS = [
   'scans', // the list of scanned paper forms
   'scan', // one scanned paper form
   'scan-file', // the PDF of a scanned paper form
+  'volunteers', // the list of website volunteer sign-ups
 ] as const;
 export type AccessAction = (typeof ACCESS_ACTIONS)[number];
 

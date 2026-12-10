@@ -161,6 +161,22 @@ export class EmailService implements OnModuleInit {
     });
   }
 
+  // Only a link: the sign-up itself is personal data and stays in sdl-admin.
+  async sendVolunteerNotice(adminLink: string): Promise<void> {
+    await this.getTransporter().sendMail({
+      from: this.getFromAddress(),
+      to: 'info@sdl.org.mk',
+      subject: 'Нов волонтер / New volunteer sign-up',
+      text: [
+        'Некој се пријави како волонтер преку веб-страницата.',
+        `Погледнете ја пријавата во sdl-admin: ${adminLink}`,
+        '',
+        'Someone signed up as a volunteer on the website.',
+        `See the sign-up in sdl-admin: ${adminLink}`,
+      ].join('\n'),
+    });
+  }
+
   async sendContactEmail(data: {
     name: string;
     email: string;
