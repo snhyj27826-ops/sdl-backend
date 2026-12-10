@@ -9,7 +9,11 @@ import { createMongoTestingModule } from '../../test-utils/mongo-memory';
 import { ACCESS_KEY } from '../audit/accessed.decorator';
 import { EmailService } from '../email/email.service';
 import { CreateVolunteerDto, UpdateVolunteerDto } from './volunteer.dto';
-import { Volunteer, VolunteerSchema } from './volunteer.schema';
+import {
+  Volunteer,
+  VOLUNTEER_RETENTION_DAYS,
+  VolunteerSchema,
+} from './volunteer.schema';
 import {
   VolunteersAdminController,
   VolunteersController,
@@ -104,6 +108,13 @@ describe('VolunteersService', () => {
     expect(sendVolunteerNotice).toHaveBeenCalledWith(
       'https://admin.example/volunteers',
     );
+  });
+
+  it('deletes sign-ups automatically two years after they were made', async () => {
+    const indexes = await model.listIndexes();
+    const ttl = indexes.find((index) => index.key?.createdAt === 1);
+    expect(ttl?.expireAfterSeconds).toBe(VOLUNTEER_RETENTION_DAYS * 86_400);
+    expect(VOLUNTEER_RETENTION_DAYS).toBe(730);
   });
 
   it('keeps the sign-up when the email fails', async () => {
