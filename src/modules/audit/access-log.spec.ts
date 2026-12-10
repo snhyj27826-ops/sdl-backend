@@ -26,6 +26,7 @@ const handler = (name: Handler) =>
 // GET endpoints of MembershipController that return no member data.
 const NOT_LOGGED: Record<string, string> = {
   stats: 'counts only',
+  monthlyJoins: 'counts only',
   syncStatus: 'when the last sync ran',
   // Always loaded with the member page, which is logged.
   memberDocuments: 'file names of a member already logged as viewed',
