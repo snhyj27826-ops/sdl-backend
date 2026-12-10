@@ -7,6 +7,8 @@ import { VideosAdminController } from '../content/videos/videos.controller';
 import { MembershipController } from '../membership/membership.controller';
 import { ProfileController } from '../membership/profile/profile.controller';
 import { StaffController } from '../staff/staff.controller';
+import { BranchesAdminController } from '../content/branches/branches.controller';
+import { VolunteersAdminController } from '../volunteers/volunteers.controller';
 import { AUDIT_KEY, AuditOptions } from './audited.decorator';
 import { StepUpGuard } from '../auth/step-up.guard';
 import { PERMISSIONS_KEY } from '../../common/decorators/permissions.decorator';
@@ -18,6 +20,8 @@ const CONTROLLERS = [
   DocumentsAdminController,
   OrganizationAdminController,
   TimelineAdminController,
+  BranchesAdminController,
+  VolunteersAdminController,
   StaffController,
 ];
 
@@ -66,6 +70,7 @@ describe('audited endpoints', () => {
       MembershipController,
       ProfileController,
       StaffController,
+      VolunteersAdminController,
     ]) {
       for (const { name } of changingHandlers(controller)) {
         expect(options(controller, name).values).toBeFalsy();

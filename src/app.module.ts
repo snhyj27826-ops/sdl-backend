@@ -16,6 +16,7 @@ import { MembershipModule } from './modules/membership/membership.module';
 import { LinkPreviewModule } from './modules/link-preview/link-preview.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { StaffModule } from './modules/staff/staff.module';
+import { VolunteersModule } from './modules/volunteers/volunteers.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { StaffModule } from './modules/staff/staff.module';
     LinkPreviewModule,
     AuditModule,
     StaffModule,
+    VolunteersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

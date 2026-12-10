@@ -13,6 +13,8 @@ export enum Permission {
   Documents = 'documents',
   Organization = 'organization',
   History = 'history',
+  Volunteers = 'volunteers',
+  Branches = 'branches',
 }
 
 export const PERMISSIONS = Object.values(Permission);

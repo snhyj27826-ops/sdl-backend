@@ -9,6 +9,8 @@ export const AUDIT_AREAS = [
   'documents',
   'organization',
   'history',
+  'volunteers',
+  'branches',
   'account',
   'staff',
   'sign-in',

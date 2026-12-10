@@ -49,6 +49,19 @@ async function bootstrap() {
     }),
   );
   app.use(
+    '/api/volunteers',
+    rateLimit({
+      windowMs: 60 * 60 * 1000,
+      limit: 5,
+      skip: (req) => req.method !== 'POST',
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: {
+        message: 'Too many sign-ups. Please try again later.',
+      },
+    }),
+  );
+  app.use(
     '/api/applications/party-rules-preview',
     rateLimit({
       windowMs: 15 * 60 * 1000,
