@@ -67,6 +67,57 @@ export const STATIC_PAGES: Record<string, StaticPage> = {
     title: 'Извршен одбор | СДЛ',
     description: 'Запознајте го Извршниот одбор на Српската демократска лига.',
   },
+  'organization/branches': {
+    title: 'Локални одбори | СДЛ',
+    description:
+      'Општинските одбори на Српската демократска лига низ Македонија – најдете го одборот во вашата општина и јавете се.',
+  },
+  volunteer: {
+    title: 'Волонтирај | СДЛ',
+    description:
+      'Волонтирајте со Српската демократска лига. Не мора да бидете член – пријавете се и некој од вашата општина ќе ве контактира.',
+  },
+  privacy: {
+    title: 'Политика за приватност | СДЛ',
+    description:
+      'Како Српската демократска лига ги собира, чува и заштитува вашите лични податоци.',
+  },
+  terms: {
+    title: 'Услови за користење | СДЛ',
+    description:
+      'Условите за користење на веб-страницата на Српската демократска лига.',
+  },
+};
+
+// Fixed pages listed in sitemap.xml. Not the agenda (a placeholder) nor
+// pages that only show people: those are in CATEGORY_PAGES.
+export const SITEMAP_PAGES = [
+  '',
+  'about',
+  'about/sdl',
+  'about/mission-vision',
+  'history',
+  'news',
+  'videos',
+  'organization/branches',
+  'volunteer',
+  'apply',
+  'contact',
+  'public-information/programs',
+  'public-information/documents',
+  'privacy',
+  'terms',
+];
+
+// Pages that list people of one category: in the sitemap only while
+// someone of that category is published, so empty pages stay out.
+export const CATEGORY_PAGES: Record<string, string> = {
+  'organization/president': 'president',
+  'organization/vice-president': 'vice-president',
+  'organization/secretary-general': 'secretary-general',
+  'public-information/contact-person': 'contact-person',
+  'public-information/party-bodies/central-committee': 'central-committee',
+  'public-information/party-bodies/executive-committee': 'executive-committee',
 };
 
 // Pages that show one person, by the category the website asks for.

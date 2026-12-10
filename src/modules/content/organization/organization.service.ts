@@ -31,6 +31,19 @@ export class OrganizationService {
     }));
   }
 
+  /** Every published person's id, roles and last change, for the sitemap. */
+  async sitemapEntries(): Promise<
+    { _id: unknown; category: OrganizationCategory[]; updatedAt?: Date }[]
+  > {
+    return this.organizationMemberModel
+      .find({ isPublished: true })
+      .select({ _id: 1, category: 1, updatedAt: 1 })
+      .lean<
+        { _id: unknown; category: OrganizationCategory[]; updatedAt?: Date }[]
+      >()
+      .exec();
+  }
+
   async findPublishedMember(
     locale: Locale,
     category?: OrganizationCategory,

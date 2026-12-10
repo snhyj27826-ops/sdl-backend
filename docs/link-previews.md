@@ -89,3 +89,19 @@ Apps cache previews. To refresh one:
   → paste the URL → "Scrape Again".
 - Telegram: send the URL to @WebpageBot.
 - Viber and others refresh on their own after a while.
+
+## sitemap.xml
+
+`https://sdl.org.mk/sitemap.xml` is built by `SitemapService` on each request
+(nginx proxies it to `/api/sitemap.xml`; `robots.txt` in sdl-frontend points
+search engines at it). It lists:
+
+- the fixed pages in `SITEMAP_PAGES` (`static-pages.ts`);
+- the pages of `CATEGORY_PAGES` (president, central committee…), but only while
+  someone of that category is published, so empty pages stay out;
+- every published news article, with its last change as `lastmod`; the home
+  page and the news list carry the newest article's date;
+- every published person's page (`/organization/member/<id>`).
+
+When the website gets a new page, add it to `SITEMAP_PAGES`, and to
+`STATIC_PAGES` for its link preview.

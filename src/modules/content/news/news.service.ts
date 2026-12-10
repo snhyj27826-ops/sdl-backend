@@ -83,6 +83,16 @@ export class NewsService {
     };
   }
 
+  /** Every published article's address and last change, for the sitemap. */
+  async sitemapEntries(): Promise<{ slug: string; updatedAt?: Date }[]> {
+    return this.articles
+      .find({ isPublished: true })
+      .select({ slug: 1, updatedAt: 1 })
+      .sort(NEWEST_FIRST)
+      .lean<{ slug: string; updatedAt?: Date }[]>()
+      .exec();
+  }
+
   async findBySlug(
     slug: string,
     locale: Locale,
