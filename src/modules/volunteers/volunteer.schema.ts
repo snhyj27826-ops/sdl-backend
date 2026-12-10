@@ -63,5 +63,12 @@ export class Volunteer {
   updatedAt?: Date;
 }
 
+// Sign-ups are kept for two years, as the website's privacy policy says,
+// then MongoDB deletes them on its own.
+export const VOLUNTEER_RETENTION_DAYS = 730;
+
 export const VolunteerSchema = SchemaFactory.createForClass(Volunteer);
-VolunteerSchema.index({ createdAt: -1 });
+VolunteerSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: VOLUNTEER_RETENTION_DAYS * 24 * 60 * 60 },
+);
