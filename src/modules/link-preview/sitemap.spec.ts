@@ -20,13 +20,21 @@ const config = (values: Record<string, string> = {}) => ({
 
 const localized = (mk: string) => ({ mk, sr: mk, en: mk });
 
-/** The sitemap's addresses, each with its lastmod (or undefined). */
+/** The sitemap's addresses, each with its lastmod (or undefined) and translations. */
 function parse(xml: string) {
   return [
     ...xml.matchAll(
-      /<url><loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?<\/url>/g,
+      /<url><loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?((?:<xhtml:link [^>]+\/>)*)<\/url>/g,
     ),
-  ].map(([, loc, lastmod]) => ({ loc, lastmod }));
+  ].map(([, loc, lastmod, links]) => ({
+    loc,
+    lastmod,
+    alternates: Object.fromEntries(
+      [...links.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map(
+        ([, lang, href]) => [lang, href],
+      ),
+    ),
+  }));
 }
 
 describe('SitemapService', () => {
@@ -80,11 +88,37 @@ describe('SitemapService', () => {
     expect(
       xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset'),
     ).toBe(true);
+    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
     expect(parse(xml).map((url) => url.loc)).toEqual(
-      SITEMAP_PAGES.map((path) => `https://sdl.org.mk/${path}`),
+      SITEMAP_PAGES.flatMap((path) => [
+        `https://sdl.org.mk/${path}`,
+        `https://sdl.org.mk/sr/${path}`,
+        `https://sdl.org.mk/en/${path}`,
+      ]),
     );
     expect(xml).not.toContain('agenda');
     expect(xml).not.toContain('<lastmod>');
+  });
+
+  it('names every translation of a page, with Macedonian as the default', async () => {
+    const urls = parse(await create().xml());
+    const home = {
+      mk: 'https://sdl.org.mk/',
+      sr: 'https://sdl.org.mk/sr/',
+      en: 'https://sdl.org.mk/en/',
+      'x-default': 'https://sdl.org.mk/',
+    };
+    for (const loc of [home.mk, home.sr, home.en]) {
+      expect(urls.find((url) => url.loc === loc)?.alternates).toEqual(home);
+    }
+    expect(
+      urls.find((url) => url.loc === 'https://sdl.org.mk/en/news')?.alternates,
+    ).toEqual({
+      mk: 'https://sdl.org.mk/news',
+      sr: 'https://sdl.org.mk/sr/news',
+      en: 'https://sdl.org.mk/en/news',
+      'x-default': 'https://sdl.org.mk/news',
+    });
   });
 
   it('adds published articles and dates the home page and news list by the newest', async () => {
@@ -96,6 +130,9 @@ describe('SitemapService', () => {
     const urls = parse(await create().xml());
     const byLoc = Object.fromEntries(urls.map((url) => [url.loc, url.lastmod]));
     expect(byLoc['https://sdl.org.mk/news/prv-kongres']).toBe(
+      first.updatedAt!.toISOString(),
+    );
+    expect(byLoc['https://sdl.org.mk/sr/news/prv-kongres']).toBe(
       first.updatedAt!.toISOString(),
     );
     expect(byLoc['https://sdl.org.mk/news/vtor-kongres']).toBe(
@@ -133,7 +170,7 @@ describe('SitemapService', () => {
     }
     expect(
       locs.filter((loc) => loc.includes('/organization/member/')),
-    ).toHaveLength(2);
+    ).toHaveLength(2 * 3);
   });
 
   it('honours SITE_URL', async () => {

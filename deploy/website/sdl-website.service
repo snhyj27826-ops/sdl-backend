@@ -1,0 +1,22 @@
+# Renders sdl.org.mk pages on the server (Angular SSR). nginx sends page
+# requests here; see sdl-frontend/docs/ssr.md.
+# Install: cp to /etc/systemd/system/, then
+#   systemctl daemon-reload && systemctl enable --now sdl-website
+[Unit]
+Description=SDL website renderer (Angular SSR)
+After=network.target sdl-backend.service
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/html/frontend
+ExecStart=/usr/bin/node /var/www/html/frontend/server/server.mjs
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=4000
+Environment=SDL_API_ORIGIN=http://127.0.0.1:3000
+
+[Install]
+WantedBy=multi-user.target

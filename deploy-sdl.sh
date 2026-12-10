@@ -23,15 +23,15 @@ sdl-vps() {
 
 sdl-status() {
   ssh "$SDL_VPS_HOST" \
-    'systemctl status sdl-backend --no-pager; echo; systemctl status nginx --no-pager'
+    'systemctl status sdl-backend --no-pager; echo; systemctl status sdl-website --no-pager; echo; systemctl status nginx --no-pager'
 }
 
 sdl-logs() {
-  ssh "$SDL_VPS_HOST" 'journalctl -u sdl-backend -n 100 --no-pager'
+  ssh "$SDL_VPS_HOST" 'journalctl -u sdl-backend -u sdl-website -n 100 --no-pager'
 }
 
 sdl-logs-follow() {
-  ssh "$SDL_VPS_HOST" 'journalctl -u sdl-backend -f'
+  ssh "$SDL_VPS_HOST" 'journalctl -u sdl-backend -u sdl-website -f'
 }
 
 sdl-frontend-backup() {
@@ -128,10 +128,13 @@ sdl-build-frontend() {
   echo "Building Angular frontend..."
   (cd "$SDL_FRONTEND_DIR" && npm run build) || return
 
-  if [[ ! -f "$SDL_FRONTEND_DIR/dist/frontend/browser/index.html" ]]; then
-    echo "Build output not found: dist/frontend/browser/index.html" >&2
-    return 1
-  fi
+  local file
+  for file in browser/index.csr.html server/server.mjs; do
+    if [[ ! -f "$SDL_FRONTEND_DIR/dist/frontend/$file" ]]; then
+      echo "Build output not found: dist/frontend/$file" >&2
+      return 1
+    fi
+  done
 }
 
 # Deploy to PRODUCTION: https://sdl.org.mk
@@ -145,6 +148,12 @@ sdl-deploy-frontend() {
 
   ssh "$SDL_VPS_HOST" \
     "chown -R www-data:www-data '$SDL_FRONTEND_REMOTE'" || return
+
+  # The page renderer (deploy/website/sdl-website.service) runs the new
+  # server build after a restart.
+  echo "Restarting the website renderer..."
+  ssh "$SDL_VPS_HOST" \
+    'systemctl restart sdl-website && sleep 2 && systemctl is-active sdl-website' || return
 
   echo "Production frontend deployed. Test https://sdl.org.mk"
 }
@@ -473,7 +482,7 @@ SDL deployment commands:
   sdl-upload-assets        Upload backend assets
 
   sdl-frontend-backup      Back up the production frontend
-  sdl-status               Show backend and Nginx status
+  sdl-status               Show backend, website renderer and Nginx status
   sdl-logs                 Show recent backend logs
   sdl-logs-follow          Follow backend logs
   sdl-nginx-test           Validate Nginx configuration
