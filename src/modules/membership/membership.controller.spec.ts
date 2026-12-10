@@ -14,6 +14,7 @@ describe('MembershipController', () => {
   const members = {
     list: jest.fn().mockResolvedValue('list'),
     stats: jest.fn().mockResolvedValue('stats'),
+    monthlyJoins: jest.fn().mockResolvedValue('monthly'),
     listDuplicates: jest.fn().mockResolvedValue('dups'),
     createManual: jest
       .fn()
@@ -56,6 +57,7 @@ describe('MembershipController', () => {
     const fields = { firstName: 'А', lastName: 'Б' };
     expect(await controller.listMembers({ search: 'x' })).toBe('list');
     expect(await controller.stats()).toBe('stats');
+    expect(await controller.monthlyJoins()).toBe('monthly');
     expect(await controller.duplicates()).toBe('dups');
     expect(await controller.createMember(fields, admin)).toBe('member');
     expect(members.createManual).toHaveBeenCalledWith(fields, 'admin@sdl.mk');

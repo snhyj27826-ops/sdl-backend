@@ -124,6 +124,11 @@ export class MembershipController {
     return this.members.stats();
   }
 
+  @Get('members/stats/monthly')
+  monthlyJoins() {
+    return this.members.monthlyJoins();
+  }
+
   @Get('members/duplicates')
   @Accessed({
     action: 'duplicates',
