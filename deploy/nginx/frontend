@@ -37,8 +37,9 @@ location = /index.html {
     include snippets/sdl-website-headers.conf;
 }
 
-# Hashed build files (main-XXXXXXXX.js, chunk-*.js, styles-*.css): cache forever
-location ~* "-[A-Z0-9]{8}\.(js|css)$" {
+# Hashed build files (main-XXXXXXXX.js, chunk-*.js, styles-*.css): cache forever.
+# The hash is 8 base64url characters, so it may hold _ and -.
+location ~* "/[A-Za-z0-9_]+-[A-Za-z0-9_-]{8}\.(js|css)$" {
     add_header Cache-Control "public, max-age=31536000, immutable";
     include snippets/sdl-website-headers.conf;
     try_files $uri =404;
