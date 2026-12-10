@@ -20,10 +20,22 @@ import {
   matchKeysFilter,
   matchReasons,
 } from './member-matching';
-import { Member, MemberDocument, MemberSource } from './member.schema';
+import {
+  Member,
+  MemberDocument,
+  MemberSource,
+  MemberStatus,
+} from './member.schema';
 
 // Person fields an admin can see and edit. Everything else on a member is
 // managed by the system.
+// How many people applied in one month (`YYYY-MM`), by their current status.
+export interface MonthlyJoins {
+  month: string;
+  active: number;
+  inactive: number;
+}
+
 export const MEMBER_FIELDS = [
   'firstName',
   'fathersName',
@@ -271,6 +283,45 @@ export class MembersService {
       withPossibleDuplicates: duplicates,
       sources: Object.fromEntries(bySource.map((s) => [s._id, s.count])),
     };
+  }
+
+  // New members per month by the date they applied, split by status. Counts
+  // only: no member data leaves this aggregation. Months are Skopje time so
+  // a form dated the 1st at midnight is not counted in the month before.
+  async monthlyJoins(): Promise<MonthlyJoins[]> {
+    const rows = await this.memberModel
+      .aggregate<{
+        _id: { month: string; status: MemberStatus };
+        count: number;
+      }>([
+        {
+          $group: {
+            _id: {
+              month: {
+                $dateToString: {
+                  date: '$memberSince',
+                  format: '%Y-%m',
+                  timezone: 'Europe/Skopje',
+                },
+              },
+              status: '$status',
+            },
+            count: { $sum: 1 },
+          },
+        },
+      ])
+      .exec();
+    const byMonth = new Map<string, MonthlyJoins>();
+    for (const { _id, count } of rows) {
+      const entry = byMonth.get(_id.month) ?? {
+        month: _id.month,
+        active: 0,
+        inactive: 0,
+      };
+      entry[_id.status] = count;
+      byMonth.set(_id.month, entry);
+    }
+    return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
   }
 
   // Ids of every application already turned into a member.

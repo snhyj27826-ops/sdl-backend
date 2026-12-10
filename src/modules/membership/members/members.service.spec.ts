@@ -315,6 +315,30 @@ describe('MembersService', () => {
     });
   });
 
+  it('counts new members per month in Skopje time, by status', async () => {
+    const a = await service.create({ firstName: 'А', lastName: 'Б' }, manual());
+    const b = await service.create({ firstName: 'В', lastName: 'Г' }, manual());
+    const c = await service.create({ firstName: 'Д', lastName: 'Ѓ' }, manual());
+    // 2026-03-01 00:30 in Skopje is still February in UTC.
+    await memberModel.updateOne(
+      { _id: a._id },
+      { memberSince: new Date('2026-02-28T23:30:00Z') },
+    );
+    await memberModel.updateOne(
+      { _id: b._id },
+      { memberSince: new Date('2026-03-15'), status: 'inactive' },
+    );
+    await memberModel.updateOne(
+      { _id: c._id },
+      { memberSince: new Date('2026-01-10') },
+    );
+
+    expect(await service.monthlyJoins()).toEqual([
+      { month: '2026-01', active: 1, inactive: 0 },
+      { month: '2026-03', active: 1, inactive: 1 },
+    ]);
+  });
+
   it('lists the applications already imported', async () => {
     const source = website();
     await service.create({ firstName: 'А', lastName: 'Б' }, source);
