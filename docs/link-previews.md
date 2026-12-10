@@ -11,21 +11,21 @@ How it works:
    least these.
 2. **Page-specific tags from sdl-backend**: nginx sends known crawlers to
    `/api/link-preview/<page path>`, which returns a small HTML page with:
-   - news articles (`/news/<slug>`, read from the CMS): title, excerpt or the
-     start of the text, cover image (the largest version under 300 KB, which
-     WhatsApp needs), publish date; the logo card if there is no cover;
+   - news articles (`/news/<slug>`, from the `news_articles` collection, in
+     Macedonian): title, excerpt, cover image (the large version when it is
+     under 300 KB, which WhatsApp needs, else the 800 px one), publish date;
+     the logo card if there is no cover;
    - people (`/organization/president`, `/organization/member/<id>`, …):
      name, role, profession, photo;
    - fixed pages (`/apply`, `/news`, `/contact`, …): their title and
      description from `src/modules/link-preview/static-pages.ts`;
    - anything else: the defaults.
 
-   Results are cached for 10 minutes. If the CMS is slow or down, the
+   Results are cached for 10 minutes. If the database query fails, the
    defaults are used; if sdl-backend is down, nginx serves `index.html` with
    its defaults. People are never sent there, only crawlers.
 
-Optional `.env` settings (defaults shown): `SITE_URL=https://sdl.org.mk`,
-`STRAPI_URL=https://cms.sdl.org.mk`.
+Optional `.env` setting (default shown): `SITE_URL=https://sdl.org.mk`.
 
 ## nginx (applied on the server on 2026-12-06)
 
