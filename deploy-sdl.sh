@@ -100,7 +100,7 @@ sdl-sync-build() {
     "$src" "$SDL_VPS_HOST:$dest" | sed -n 's/^\*deleting  *//p')" || return
 
   unexpected="$(printf '%s\n' "$deletions" \
-    | grep -vE '(^|/)[A-Za-z0-9_]+-[A-Z0-9]{8}\.(js|css)$|(^|/)media/|/$' \
+    | grep -vE '(^|/)[A-Za-z0-9_]+-[A-Za-z0-9]{8}\.(js|css)$|(^|/)media/|/$' \
     | grep -v '^$')"
 
   if [[ -n "$unexpected" ]]; then
