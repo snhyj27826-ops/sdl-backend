@@ -10,7 +10,10 @@ import { ACCESS_KEY } from '../audit/accessed.decorator';
 import { EmailService } from '../email/email.service';
 import { CreateVolunteerDto, UpdateVolunteerDto } from './volunteer.dto';
 import { Volunteer, VolunteerSchema } from './volunteer.schema';
-import { VolunteersAdminController } from './volunteers.controller';
+import {
+  VolunteersAdminController,
+  VolunteersController,
+} from './volunteers.controller';
 import { VolunteersService } from './volunteers.service';
 
 jest.setTimeout(120_000);
@@ -134,5 +137,30 @@ describe('VolunteersAdminController', () => {
       VolunteersAdminController.prototype.findAll,
     );
     expect(access.action).toBe('volunteers');
+  });
+});
+
+describe('volunteer controllers', () => {
+  it('hand each request to the service', async () => {
+    const service = {
+      create: jest.fn().mockResolvedValue({ received: true }),
+      findAll: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockResolvedValue({ status: 'contacted' }),
+      remove: jest.fn().mockResolvedValue({ deleted: true }),
+    } as unknown as VolunteersService;
+    const dto = plainToInstance(CreateVolunteerDto, form);
+
+    expect(await new VolunteersController(service).create(dto)).toEqual({
+      received: true,
+    });
+    const admin = new VolunteersAdminController(service);
+    expect(await admin.findAll()).toEqual([]);
+    expect(await admin.update('a', { status: 'contacted' })).toEqual({
+      status: 'contacted',
+    });
+    expect(await admin.remove('a')).toEqual({ deleted: true });
+    expect(service.create).toHaveBeenCalledWith(dto);
+    expect(service.update).toHaveBeenCalledWith('a', { status: 'contacted' });
+    expect(service.remove).toHaveBeenCalledWith('a');
   });
 });

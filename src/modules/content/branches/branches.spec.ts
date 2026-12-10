@@ -6,7 +6,10 @@ import { PERMISSIONS_KEY } from '../../../common/decorators/permissions.decorato
 import { createMongoTestingModule } from '../../../test-utils/mongo-memory';
 import { AdminBranchDto } from './branch.dto';
 import { Branch, BranchSchema } from './branch.schema';
-import { BranchesAdminController } from './branches.controller';
+import {
+  BranchesAdminController,
+  BranchesController,
+} from './branches.controller';
 import { BranchesService } from './branches.service';
 
 jest.setTimeout(120_000);
@@ -115,5 +118,29 @@ describe('BranchesAdminController', () => {
     expect(
       Reflect.getMetadata(PERMISSIONS_KEY, BranchesAdminController),
     ).toEqual(['branches']);
+  });
+});
+
+describe('branch controllers', () => {
+  it('hand each request to the service', async () => {
+    const service = {
+      findPublished: jest.fn().mockResolvedValue([]),
+      findAll: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({ _id: 'n' }),
+      update: jest.fn().mockResolvedValue({ _id: 'a' }),
+      remove: jest.fn().mockResolvedValue({ deleted: true }),
+    } as unknown as BranchesService;
+
+    expect(
+      await new BranchesController(service).findPublished({ locale: 'sr' }),
+    ).toEqual([]);
+    expect(service.findPublished).toHaveBeenCalledWith('sr');
+
+    const admin = new BranchesAdminController(service);
+    expect(await admin.findAll()).toEqual([]);
+    expect(await admin.create(branch())).toEqual({ _id: 'n' });
+    expect(await admin.update('a', branch())).toEqual({ _id: 'a' });
+    expect(await admin.remove('a')).toEqual({ deleted: true });
+    expect(service.update).toHaveBeenCalledWith('a', branch());
   });
 });

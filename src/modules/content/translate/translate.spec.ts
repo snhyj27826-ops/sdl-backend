@@ -8,7 +8,7 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { Permission, Role } from '../../auth/roles.enum';
 import { TranslateDto } from './dto/translate.dto';
-import { TranslatorGuard } from './translate.controller';
+import { TranslateController, TranslatorGuard } from './translate.controller';
 import { TRANSLATE_MODEL, TranslateService } from './translate.service';
 
 const fields = [
@@ -148,5 +148,22 @@ describe('TranslateService', () => {
         BadGatewayException,
       );
     }
+  });
+});
+
+describe('TranslateController', () => {
+  it('reports whether translation is on and passes the fields on', async () => {
+    const { client, create } = fakeClient(
+      reply({ sr: { title: 'ср' }, en: { title: 'en' } }),
+    );
+    const controller = new TranslateController(new TranslateService(client));
+    expect(controller.status()).toEqual({ enabled: true });
+    expect(
+      await controller.translate({ fields: [{ key: 'title', text: 'мк' }] }),
+    ).toEqual({ sr: { title: 'ср' }, en: { title: 'en' } });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(
+      new TranslateController(new TranslateService(null)).status(),
+    ).toEqual({ enabled: false });
   });
 });

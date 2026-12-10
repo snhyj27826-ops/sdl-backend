@@ -201,6 +201,15 @@ describe('EmailService', () => {
     expect(mail.text).toContain('Веза важи до');
   });
 
+  it('sendVolunteerNotice sends the office only a link, no personal data', async () => {
+    await build().sendVolunteerNotice('https://admin.sdl.org.mk/volunteers');
+
+    const mail = transporter.sendMail.mock.calls[0][0];
+    expect(mail.to).toBe('info@sdl.org.mk');
+    expect(mail.replyTo).toBeUndefined();
+    expect(mail.text).toContain('https://admin.sdl.org.mk/volunteers');
+  });
+
   it('sendContactEmail sends to the party inbox with reply-to', async () => {
     await build().sendContactEmail({
       name: 'Ana',
