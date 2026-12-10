@@ -182,6 +182,32 @@ describe('paths', () => {
     });
   });
 
+  it('reads .env, keeping values already set, but never in tests', () => {
+    const { mkdtempSync, writeFileSync } = require('fs');
+    const dir = mkdtempSync(
+      require('path').join(require('os').tmpdir(), 'env-'),
+    );
+    const file = require('path').join(dir, '.env');
+    writeFileSync(file, 'SDL_TEST_A=from-file\nSDL_TEST_B=from-file\n');
+    const { loadEnvFile } = require('./paths');
+
+    const inTests: Record<string, string> = { NODE_ENV: 'test' };
+    loadEnvFile(file, inTests);
+    expect(inTests.SDL_TEST_B).toBeUndefined();
+
+    const env: Record<string, string> = {
+      NODE_ENV: 'production',
+      SDL_TEST_A: 'preset',
+    };
+    loadEnvFile(file, env);
+    expect(env.SDL_TEST_A).toBe('preset');
+    expect(env.SDL_TEST_B).toBe('from-file');
+
+    const none: Record<string, string> = {};
+    loadEnvFile(require('path').join(dir, 'missing.env'), none);
+    expect(none).toEqual({});
+  });
+
   it('honours ASSETS_DIR and UPLOADS_DIR', () => {
     process.env.ASSETS_DIR = '/srv/assets';
     process.env.UPLOADS_DIR = '/srv/uploads';
