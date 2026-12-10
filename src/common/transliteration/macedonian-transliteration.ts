@@ -36,11 +36,7 @@ import {
 } from './macedonian-name-dictionary';
 
 export type TransliterationFieldType =
-  | 'firstName'
-  | 'lastName'
-  | 'fullName'
-  | 'text'
-  | 'generic';
+  'firstName' | 'lastName' | 'fullName' | 'text' | 'generic';
 
 export interface TransliterationOptions {
   /**
@@ -78,11 +74,7 @@ export interface TransliterationOptions {
 }
 
 export type AmbiguityCode =
-  | 'dj'
-  | 'dz'
-  | 'surnameEnding'
-  | 'knownName'
-  | 'foreignLetter';
+  'dj' | 'dz' | 'surnameEnding' | 'knownName' | 'foreignLetter';
 
 export interface TransliterationAmbiguity {
   code: AmbiguityCode;
@@ -494,7 +486,7 @@ function mapLetters(text: string, context: Context, record: boolean): string {
   const wordIsUpper = isAllUpper(chars);
   let output = '';
 
-  for (let i = 0; i < chars.length; ) {
+  for (let i = 0; i < chars.length;) {
     if (!LATIN.test(chars[i])) {
       output += chars[i];
       i += 1;
