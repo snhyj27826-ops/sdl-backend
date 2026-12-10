@@ -5,7 +5,7 @@ server {
     server_name internal-dev.sdl.org.mk;
 
     root /var/www/internal-dev.sdl.org.mk;
-    index index.html;
+    index index.csr.html index.html;
 
     include snippets/sdl-website-headers.conf;
     # A test copy: keep it out of search engines.
@@ -36,7 +36,7 @@ server {
     }
 
     location / {
-        try_files $uri $uri/ /index.html;
+        try_files $uri /index.csr.html /index.html;
     }
 
     listen [::]:443 ssl; # managed by Certbot

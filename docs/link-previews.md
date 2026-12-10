@@ -2,7 +2,10 @@
 
 When a website link is pasted into a chat or post, the app's crawler fetches
 the page and reads its Open Graph `<meta>` tags. Crawlers do not run
-JavaScript, so the Angular site alone can only show one fixed preview.
+JavaScript. Since 2026-12 the website is rendered on the server (see
+`sdl-frontend/docs/ssr.md`), so every page already arrives with its own tags.
+Crawlers on Macedonian pages still go to sdl-backend, as below; crawlers on
+`/sr/…` and `/en/…` pages get the server-rendered page in that language.
 
 How it works:
 
@@ -22,8 +25,8 @@ How it works:
    - anything else: the defaults.
 
    Results are cached for 10 minutes. If the database query fails, the
-   defaults are used; if sdl-backend is down, nginx serves `index.html` with
-   its defaults. People are never sent there, only crawlers.
+   defaults are used; if sdl-backend is down, nginx serves the server-rendered
+   page instead. People are never sent there, only crawlers.
 
 Optional `.env` setting (default shown): `SITE_URL=https://sdl.org.mk`.
 
@@ -42,39 +45,14 @@ map $http_user_agent $sdl_link_preview_bot {
 }
 ```
 
-In `/etc/nginx/sites-available/frontend`, the former
-`location / { try_files $uri $uri/ /index.html; }` became:
+The site config is versioned in `deploy/nginx/frontend` (applied with
+`deploy/nginx/apply.sh`). Its `$sdl_backend_preview` map sends a crawler to
+`/__link-preview<path>` (proxied to `/api/link-preview/<path>`) when the path
+has no `/sr/` or `/en/` prefix; every other page request goes to the website
+renderer on port 4000.
 
-```nginx
-location / {
-    try_files $uri $uri/ @sdl_spa;
-}
-
-location @sdl_spa {
-    if ($sdl_link_preview_bot) {
-        rewrite ^ /__link-preview$uri last;
-    }
-    # Internal redirect, so the "location = /index.html" no-cache header
-    # still applies.
-    try_files $uri /index.html;
-}
-
-location ^~ /__link-preview/ {
-    internal;
-    proxy_pass http://127.0.0.1:3000/api/link-preview/;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_connect_timeout 3s;
-    proxy_read_timeout 8s;
-    # If sdl-backend fails, crawlers still get index.html with default tags.
-    proxy_intercept_errors on;
-    error_page 404 500 502 503 504 = /index.html;
-}
-```
-
-To undo: copy the backup back over the site file, delete the map file,
-then `nginx -t && systemctl reload nginx`.
+To undo: copy an `apply.sh` backup back over the site file, then
+`nginx -t && systemctl reload nginx`.
 
 Check from your machine:
 
@@ -94,7 +72,10 @@ Apps cache previews. To refresh one:
 
 `https://sdl.org.mk/sitemap.xml` is built by `SitemapService` on each request
 (nginx proxies it to `/api/sitemap.xml`; `robots.txt` in sdl-frontend points
-search engines at it). It lists:
+search engines at it). It lists each page three times, at its Macedonian
+(`/news`), Serbian (`/sr/news`) and English (`/en/news`) address, and each
+entry names the other two as `xhtml:link` alternates, with Macedonian as
+`x-default`. The pages are:
 
 - the fixed pages in `SITEMAP_PAGES` (`static-pages.ts`);
 - the pages of `CATEGORY_PAGES` (president, central committee…), but only while

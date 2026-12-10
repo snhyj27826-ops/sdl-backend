@@ -1,10 +1,19 @@
 # sdl.org.mk: the public website. Versioned in sdl-backend/deploy/nginx;
 # apply with apply.sh, not by editing on the server.
+
+# Link-preview crawlers on Macedonian pages go to sdl-backend, which knows
+# every page's own tags. Serbian and English pages (/sr/, /en/) are rendered
+# by the website's server in their language, so crawlers get those instead.
+map "$sdl_link_preview_bot:$uri" $sdl_backend_preview {
+    default 0;
+    "~^1:/(sr|en)(/|$)" 0;
+    "~^1:" 1;
+}
+
 server {
 server_name 169.58.109.107 sdl.org.mk www.sdl.org.mk;
 
 root /var/www/html/frontend/browser;
-index index.html index.htm;
 
 include snippets/sdl-website-headers.conf;
 
@@ -31,8 +40,9 @@ location /uploads/ {
     include snippets/sdl-website-headers.conf;
 }
 
-# The app shell: browsers must revalidate every time (cheap 304 if unchanged)
-location = /index.html {
+# The app shell, used when the website's server is down: browsers must
+# revalidate every time (cheap 304 if unchanged).
+location = /index.csr.html {
     add_header Cache-Control "no-cache" always;
     include snippets/sdl-website-headers.conf;
 }
@@ -63,16 +73,31 @@ location = /sitemap.xml {
 }
 
 location / {
-    try_files $uri $uri/ @sdl_spa;
+    try_files $uri @sdl_page;
 }
 
-# Pages of the Angular app. Link-preview crawlers get page-specific tags
-# from sdl-backend; everyone else gets index.html as before.
-location @sdl_spa {
-    if ($sdl_link_preview_bot) {
+# Pages are rendered on the server (sdl-website.service, see
+# sdl-frontend/docs/ssr.md) so search engines read the full text in each
+# language. If it is down, browsers get the app shell and render the page
+# themselves, as before.
+location @sdl_page {
+    if ($sdl_backend_preview) {
         rewrite ^ /__link-preview$uri last;
     }
-    try_files $uri /index.html;
+    proxy_pass http://127.0.0.1:4000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 15s;
+    error_page 502 503 504 = @sdl_shell;
+}
+
+location @sdl_shell {
+    add_header Cache-Control "no-cache" always;
+    include snippets/sdl-website-headers.conf;
+    try_files /index.csr.html =503;
 }
 
 location ^~ /__link-preview/ {
@@ -87,9 +112,21 @@ location ^~ /__link-preview/ {
     proxy_hide_header Strict-Transport-Security;
     proxy_connect_timeout 3s;
     proxy_read_timeout 8s;
-    # If sdl-backend fails, crawlers still get index.html with default tags.
+    # If sdl-backend fails, crawlers get the server-rendered page instead.
     proxy_intercept_errors on;
-    error_page 404 500 502 503 504 = /index.html;
+    error_page 404 500 502 503 504 = @sdl_page_direct;
+}
+
+# Like @sdl_page, without the crawler detour (which would loop).
+location @sdl_page_direct {
+    proxy_pass http://127.0.0.1:4000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 15s;
+    error_page 502 503 504 = @sdl_shell;
 }
 
     listen 443 ssl; # managed by Certbot
