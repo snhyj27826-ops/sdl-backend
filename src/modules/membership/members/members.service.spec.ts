@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Model, Types } from 'mongoose';
 import { getModelToken } from '@nestjs/mongoose';
 import { createMongoTestingModule } from '../../../test-utils/mongo-memory';
@@ -97,6 +101,7 @@ describe('MembersService', () => {
         {
           firstName: 'Ана',
           lastName: 'Петрова',
+          municipalityCode: 'kumanovo',
           memberSince: new Date('2025-05-05'),
         },
         'admin@sdl.mk',
@@ -345,5 +350,144 @@ describe('MembersService', () => {
     expect(await service.linkedApplicationIds()).toEqual([
       source.applicationId,
     ]);
+  });
+
+  describe('municipality scope', () => {
+    const local = (...municipalities: string[]) => ({
+      all: false,
+      municipalities,
+    });
+    const add = (firstName: string, municipalityCode?: string) =>
+      service.create(
+        { firstName, lastName: 'Б', municipalityCode },
+        manual(),
+        new Date('2026-03-10'),
+      );
+
+    it('takes the name from the list and ignores unknown codes', async () => {
+      const member = await add('А', 'kumanovo');
+      expect(member.municipality).toBe('Куманово');
+      const unknown = await add('В', 'atlantis');
+      expect(unknown.municipalityCode).toBeUndefined();
+    });
+
+    it('lists and counts only the scope; none assigned sees nobody', async () => {
+      await add('А', 'kumanovo');
+      await add('В', 'bitola');
+      await add('Г');
+
+      const names = async (scope = local('kumanovo'), query = {}) =>
+        (await service.list(query, scope)).items.map((m) => m.firstName);
+      expect(await names()).toEqual(['А']);
+      expect(await names(local())).toEqual([]);
+      expect((await names({ all: true, municipalities: [] })).sort()).toEqual([
+        'А',
+        'В',
+        'Г',
+      ]);
+      expect(
+        await names(
+          { all: true, municipalities: [] },
+          { municipality: 'none' },
+        ),
+      ).toEqual(['Г']);
+      // A filter cannot widen the scope.
+      expect(
+        await names(local('kumanovo'), { municipality: 'bitola' }),
+      ).toEqual([]);
+
+      expect(await service.stats(local('kumanovo'))).toMatchObject({
+        total: 1,
+        active: 1,
+        withPossibleDuplicates: 0,
+        sources: { manual: 1 },
+      });
+      expect(await service.monthlyJoins(local('bitola'))).toEqual([
+        { month: '2026-03', active: 1, inactive: 0 },
+      ]);
+    });
+
+    it('hides members outside the scope and their possible duplicates', async () => {
+      const a = await service.create(
+        {
+          firstName: 'Ана',
+          lastName: 'Б',
+          email: 'a@b.mk',
+          municipalityCode: 'kumanovo',
+        },
+        manual(),
+      );
+      const b = await service.create(
+        {
+          firstName: 'Ана',
+          lastName: 'Б',
+          email: 'a@b.mk',
+          municipalityCode: 'bitola',
+        },
+        manual(),
+      );
+
+      await expect(
+        service.findById(b._id.toString(), local('kumanovo')),
+      ).rejects.toThrow(NotFoundException);
+      const seen = await service.findById(a._id.toString(), local('kumanovo'));
+      expect(seen.duplicateCandidates).toEqual([]);
+      const [listed] = (await service.list({}, local('kumanovo'))).items;
+      expect(listed.duplicateCandidates).toEqual([]);
+      const all = await service.findById(a._id.toString());
+      expect(all.duplicateCandidates).toHaveLength(1);
+      await expect(
+        service.update(b._id.toString(), { notes: 'x' }, local('kumanovo')),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('lets local staff edit but not move a member', async () => {
+      const a = await add('А', 'kumanovo');
+      const id = a._id.toString();
+      const scope = local('kumanovo', 'bitola');
+
+      expect((await service.update(id, { notes: 'бел.' }, scope)).notes).toBe(
+        'бел.',
+      );
+      // Sending the same municipality back is not a change.
+      await service.update(id, { municipalityCode: 'kumanovo' }, scope);
+      await expect(
+        service.update(id, { municipalityCode: 'bitola' }, scope),
+      ).rejects.toThrow(ForbiddenException);
+
+      const moved = await service.update(id, { municipalityCode: 'bitola' });
+      expect(moved).toMatchObject({
+        municipalityCode: 'bitola',
+        municipality: 'Битола',
+      });
+    });
+
+    it('lets local staff add members only in their municipalities', async () => {
+      const fields = { firstName: 'А', lastName: 'Б' };
+      await expect(
+        service.createManual(
+          { ...fields, municipalityCode: 'bitola' },
+          'a@sdl.mk',
+          local('kumanovo'),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      const member = await service.createManual(
+        { ...fields, municipalityCode: 'kumanovo' },
+        'a@sdl.mk',
+        local('kumanovo'),
+      );
+      expect(member.municipalityCode).toBe('kumanovo');
+    });
+
+    it('checks files by the member they belong to', async () => {
+      const source = website();
+      await service.create(
+        { firstName: 'А', lastName: 'Б', municipalityCode: 'kumanovo' },
+        source,
+      );
+      const filter = { 'sources.applicationId': source.applicationId };
+      expect(await service.anyInScope(filter, local('kumanovo'))).toBe(true);
+      expect(await service.anyInScope(filter, local('bitola'))).toBe(false);
+    });
   });
 });

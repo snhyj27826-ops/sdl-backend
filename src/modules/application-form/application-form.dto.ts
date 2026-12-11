@@ -9,6 +9,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { MUNICIPALITY_CODES } from '../../common/municipalities/municipalities';
 
 export class SignatureDto {
   @IsIn(['image', 'drawn'])
@@ -57,6 +58,12 @@ export class CreateApplicationDto {
   @IsString()
   @IsNotEmpty()
   municipality: string;
+
+  // From the website's municipality dropdown. Optional so a page loaded
+  // before the dropdown existed can still send its form.
+  @IsOptional()
+  @IsIn(MUNICIPALITY_CODES)
+  municipalityCode?: string;
 
   @IsString()
   @IsNotEmpty()

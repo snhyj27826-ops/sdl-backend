@@ -27,7 +27,10 @@ describe('Scan upload over HTTP', () => {
       .overrideGuard(JwtAuthGuard)
       .useValue({
         canActivate: (context) => {
-          context.switchToHttp().getRequest().user = { email: 'a@sdl.mk' };
+          context.switchToHttp().getRequest().user = {
+            email: 'a@sdl.mk',
+            scope: { all: true, municipalities: [] },
+          };
           return true;
         },
       })

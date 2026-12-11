@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,6 +10,13 @@ import {
   containsLatin,
   transliterateMacedonian,
 } from '../../../common/transliteration/macedonian-transliteration';
+import { findMunicipality } from '../../../common/municipalities/municipalities';
+import {
+  EVERY_MUNICIPALITY,
+  inScope,
+  MunicipalityScope,
+  scopeFilter,
+} from '../../auth/municipality-scope';
 import { Counter } from './counter.schema';
 import {
   ListMembersQueryDto,
@@ -27,8 +35,6 @@ import {
   MemberStatus,
 } from './member.schema';
 
-// Person fields an admin can see and edit. Everything else on a member is
-// managed by the system.
 // How many people applied in one month (`YYYY-MM`), by their current status.
 export interface MonthlyJoins {
   month: string;
@@ -36,6 +42,8 @@ export interface MonthlyJoins {
   inactive: number;
 }
 
+// Person fields an admin can see and edit. Everything else on a member is
+// managed by the system. `municipality` follows `municipalityCode`.
 export const MEMBER_FIELDS = [
   'firstName',
   'fathersName',
@@ -44,6 +52,7 @@ export const MEMBER_FIELDS = [
   'idCardNumber',
   'address',
   'municipality',
+  'municipalityCode',
   'phoneNumber',
   'email',
   'education',
@@ -93,8 +102,18 @@ export class MembersService {
     return member;
   }
 
-  createManual(dto: MemberFieldsDto, adminEmail: string) {
+  async createManual(
+    dto: MemberFieldsDto,
+    adminEmail: string,
+    scope: MunicipalityScope = EVERY_MUNICIPALITY,
+  ) {
     const { memberSince, ...fields } = dto;
+    if (!inScope(scope, fields.municipalityCode)) {
+      throw new ForbiddenException({
+        reason: 'municipality-scope',
+        message: 'You can add members only in your municipalities.',
+      });
+    }
     return this.create(
       fields,
       { type: 'manual', addedAt: new Date(), addedBy: adminEmail },
@@ -102,10 +121,18 @@ export class MembersService {
     );
   }
 
-  async list(query: ListMembersQueryDto) {
+  async list(
+    query: ListMembersQueryDto,
+    scope: MunicipalityScope = EVERY_MUNICIPALITY,
+  ) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 25;
-    const filter: QueryFilter<Member> = {};
+    const filter: QueryFilter<Member> = { ...this.scoped(scope) };
+    if (query.municipality === 'none') {
+      filter.$and = [{ municipalityCode: { $exists: false } }];
+    } else if (query.municipality) {
+      filter.$and = [{ municipalityCode: query.municipality }];
+    }
 
     if (query.status) {
       filter.status = query.status;
@@ -129,27 +156,56 @@ export class MembersService {
       this.memberModel.countDocuments(filter).exec(),
     ]);
 
-    return { items, total, page, pageSize };
+    // Possible duplicates can be in other municipalities.
+    return {
+      items: scope.all
+        ? items
+        : items.map((item) => ({ ...item, duplicateCandidates: [] })),
+      total,
+      page,
+      pageSize,
+    };
   }
 
-  async findById(id: string) {
-    const member = await this.memberModel
-      .findById(this.toObjectId(id))
-      .populate(
+  // A member outside the scope is "not found", so its existence is not
+  // revealed. Possible duplicates can be in other municipalities, so only
+  // staff who see every municipality get them.
+  async findById(id: string, scope: MunicipalityScope = EVERY_MUNICIPALITY) {
+    const query = this.memberModel.findOne({
+      _id: this.toObjectId(id),
+      ...this.scoped(scope),
+    });
+    if (scope.all) {
+      query.populate(
         'duplicateCandidates.member',
         'memberNumber firstName lastName municipality email phoneNumber embg',
-      )
-      .lean()
-      .exec();
+      );
+    }
+    const member = await query.lean().exec();
     if (!member) {
       throw new NotFoundException('Member not found');
     }
-    return member;
+    return scope.all ? member : { ...member, duplicateCandidates: [] };
   }
 
-  async update(id: string, dto: UpdateMemberDto) {
-    const member = await this.getDocument(id);
+  async update(
+    id: string,
+    dto: UpdateMemberDto,
+    scope: MunicipalityScope = EVERY_MUNICIPALITY,
+  ) {
+    const member = await this.getDocument(id, scope);
     const { status, memberSince, ...fields } = dto;
+    if (
+      !scope.all &&
+      fields.municipalityCode !== undefined &&
+      fields.municipalityCode !== member.municipalityCode
+    ) {
+      throw new ForbiddenException({
+        reason: 'municipality-change',
+        message:
+          "Only staff who see every municipality can change a member's municipality.",
+      });
+    }
 
     member.set(this.cleanFields(fields));
     if (status) {
@@ -160,7 +216,8 @@ export class MembersService {
     }
     member.match = buildMatchKeys(member);
     await member.save();
-    return member.toObject();
+    const saved = member.toObject();
+    return scope.all ? saved : { ...saved, duplicateCandidates: [] };
   }
 
   // Members with possible duplicates still waiting for a decision.
@@ -260,18 +317,24 @@ export class MembersService {
     return this.findById(intoId);
   }
 
-  async stats() {
+  // Counts within the scope. Duplicates are for staff who see every
+  // municipality, so others get 0.
+  async stats(scope: MunicipalityScope = EVERY_MUNICIPALITY) {
+    const scoped = this.scoped(scope);
     const [total, active, duplicates, bySource] = await Promise.all([
-      this.memberModel.countDocuments().exec(),
-      this.memberModel.countDocuments({ status: 'active' }).exec(),
-      this.memberModel
-        .countDocuments({ 'duplicateCandidates.0': { $exists: true } })
-        .exec(),
+      this.memberModel.countDocuments(scoped).exec(),
+      this.memberModel.countDocuments({ ...scoped, status: 'active' }).exec(),
+      scope.all
+        ? this.memberModel
+            .countDocuments({ 'duplicateCandidates.0': { $exists: true } })
+            .exec()
+        : 0,
       this.memberModel
         .aggregate<{
           _id: string;
           count: number;
         }>([
+          { $match: scoped },
           { $unwind: '$sources' },
           { $group: { _id: '$sources.type', count: { $sum: 1 } } },
         ])
@@ -288,12 +351,15 @@ export class MembersService {
   // New members per month by the date they applied, split by status. Counts
   // only: no member data leaves this aggregation. Months are Skopje time so
   // a form dated the 1st at midnight is not counted in the month before.
-  async monthlyJoins(): Promise<MonthlyJoins[]> {
+  async monthlyJoins(
+    scope: MunicipalityScope = EVERY_MUNICIPALITY,
+  ): Promise<MonthlyJoins[]> {
     const rows = await this.memberModel
       .aggregate<{
         _id: { month: string; status: MemberStatus };
         count: number;
       }>([
+        { $match: this.scoped(scope) },
         {
           $group: {
             _id: {
@@ -322,6 +388,14 @@ export class MembersService {
       byMonth.set(_id.month, entry);
     }
     return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
+  }
+
+  // Whether a member matching `filter` is inside the scope. For files that
+  // belong to a member (website PDFs, paper scans).
+  async anyInScope(filter: QueryFilter<Member>, scope: MunicipalityScope) {
+    return !!(await this.memberModel
+      .exists({ ...filter, ...this.scoped(scope) })
+      .exec());
   }
 
   // Ids of every application already turned into a member.
@@ -415,6 +489,10 @@ export class MembersService {
     return conditions;
   }
 
+  private scoped(scope: MunicipalityScope): QueryFilter<Member> {
+    return scopeFilter(scope) as QueryFilter<Member>;
+  }
+
   private cleanFields(fields: MemberFields): MemberFields {
     const result: MemberFields = {};
     for (const field of MEMBER_FIELDS) {
@@ -427,6 +505,13 @@ export class MembersService {
     }
     if (result.email) {
       result.email = result.email.toLowerCase();
+    }
+    // The name always comes from the list, in Macedonian.
+    const municipality = findMunicipality(result.municipalityCode);
+    if (municipality) {
+      result.municipality = municipality.mk;
+    } else {
+      delete result.municipalityCode;
     }
     return result;
   }
@@ -443,8 +528,13 @@ export class MembersService {
     return `SDL-${String(counter.seq).padStart(6, '0')}`;
   }
 
-  private async getDocument(id: string): Promise<MemberDocument> {
-    const member = await this.memberModel.findById(this.toObjectId(id)).exec();
+  private async getDocument(
+    id: string,
+    scope: MunicipalityScope = EVERY_MUNICIPALITY,
+  ): Promise<MemberDocument> {
+    const member = await this.memberModel
+      .findOne({ _id: this.toObjectId(id), ...this.scoped(scope) })
+      .exec();
     if (!member) {
       throw new NotFoundException('Member not found');
     }

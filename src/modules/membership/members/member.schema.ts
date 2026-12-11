@@ -76,7 +76,12 @@ export class Member {
   @Prop({ match: /^[0-9]{13}$/ }) embg?: string;
   @Prop() idCardNumber?: string;
   @Prop() address?: string;
+  // Display name of the municipality; for records imported before the fixed
+  // list, the text as typed until an owner picks the municipality.
   @Prop() municipality?: string;
+  // From the fixed list (common/municipalities). Decides which staff see the
+  // member; missing on old records nobody has matched yet.
+  @Prop({ index: true }) municipalityCode?: string;
   @Prop() phoneNumber?: string;
   @Prop() email?: string;
   @Prop() education?: string;

@@ -10,6 +10,7 @@ describe('ProfileController', () => {
     email: 'admin@sdl.mk',
     role: 'staff',
     permissions: ['videos'],
+    scope: { all: false, municipalities: [] },
   };
   const profile = {
     get: jest.fn().mockResolvedValue('profile'),
@@ -17,7 +18,6 @@ describe('ProfileController', () => {
     changePassword: jest
       .fn()
       .mockResolvedValue({ _id: 'u1', sessionVersion: 2 }),
-    municipalitySuggestions: jest.fn().mockResolvedValue(['Центар']),
   };
   const auth = { login: jest.fn().mockResolvedValue({ accessToken: 'new' }) };
   const controller = new ProfileController(profile as never, auth as never);
@@ -42,6 +42,5 @@ describe('ProfileController', () => {
     });
     expect(profile.changePassword).toHaveBeenCalledWith('u1', passwords);
     expect(auth.login).toHaveBeenCalledWith({ _id: 'u1', sessionVersion: 2 });
-    expect(await controller.municipalities()).toEqual(['Центар']);
   });
 });

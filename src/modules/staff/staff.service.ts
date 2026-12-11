@@ -22,6 +22,8 @@ export interface StaffAccount {
   lastName: string;
   partyRole: string;
   permissions: string[];
+  allMunicipalities: boolean;
+  assignedMunicipalities: string[];
   twoFactorEnabled: boolean;
   lastSignInAt: Date | null;
   disabledAt: Date | null;
@@ -98,6 +100,33 @@ export class StaffService {
     await this.changeKeepingAnOwner(before, {
       $set: { permissions, updatedAt: new Date() },
     });
+    return this.account(actorId, id);
+  }
+
+  // Whose members and volunteers the account sees. Applies to its next
+  // request, like permissions.
+  async setMunicipalities(
+    actorId: string,
+    id: string,
+    all: boolean,
+    municipalities: string[],
+  ) {
+    await this.target(actorId, id);
+    await this.users.updateOne(
+      { _id: id },
+      all
+        ? {
+            $set: { allMunicipalities: true, updatedAt: new Date() },
+            $unset: { assignedMunicipalities: 1 },
+          }
+        : {
+            $set: {
+              assignedMunicipalities: municipalities,
+              updatedAt: new Date(),
+            },
+            $unset: { allMunicipalities: 1 },
+          },
+    );
     return this.account(actorId, id);
   }
 
@@ -214,6 +243,8 @@ function toAccount(
     lastName: user.lastName ?? '',
     partyRole: user.partyRole ?? '',
     permissions: user.permissions ?? [],
+    allMunicipalities: !!user.allMunicipalities,
+    assignedMunicipalities: user.assignedMunicipalities ?? [],
     twoFactorEnabled: !!user.twoFactor?.enabled,
     lastSignInAt: user.lastSignInAt ?? null,
     disabledAt: user.disabledAt ?? null,

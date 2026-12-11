@@ -5,6 +5,7 @@ import {
   Get,
   Header,
   HttpCode,
+  NotFoundException,
   Param,
   ParseIntPipe,
   Patch,
@@ -21,6 +22,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { createReadStream } from 'fs';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AllMunicipalitiesGuard } from '../auth/all-municipalities.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { Permission } from '../auth/roles.enum';
 import { AdminUser, CurrentAdmin } from './admin-user';
@@ -85,7 +87,9 @@ async function pdfStream(path: string, fileName: string) {
   });
 }
 
-// Personal data of party members: staff with the `members` permission only.
+// Personal data of party members: staff with the `members` permission only,
+// and of those only the members in their municipalities (admin.scope).
+// Screens that span municipalities need AllMunicipalitiesGuard.
 @Controller('admin')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @RequirePermissions(Permission.Members)
@@ -115,21 +119,25 @@ export class MembershipController {
         : 'list',
     members: ({ result }) => numbersOf(result?.items),
   })
-  listMembers(@Query() query: ListMembersQueryDto) {
-    return this.members.list(query);
+  listMembers(
+    @Query() query: ListMembersQueryDto,
+    @CurrentAdmin() admin: AdminUser,
+  ) {
+    return this.members.list(query, admin.scope);
   }
 
   @Get('members/stats')
-  stats() {
-    return this.members.stats();
+  stats(@CurrentAdmin() admin: AdminUser) {
+    return this.members.stats(admin.scope);
   }
 
   @Get('members/stats/monthly')
-  monthlyJoins() {
-    return this.members.monthlyJoins();
+  monthlyJoins(@CurrentAdmin() admin: AdminUser) {
+    return this.members.monthlyJoins(admin.scope);
   }
 
   @Get('members/duplicates')
+  @UseGuards(AllMunicipalitiesGuard)
   @Accessed({
     action: 'duplicates',
     members: ({ result }) =>
@@ -152,6 +160,7 @@ export class MembershipController {
   }
 
   @Post('members/sync')
+  @UseGuards(AllMunicipalitiesGuard)
   @Audited({
     area: 'members',
     action: 'sync',
@@ -174,8 +183,10 @@ export class MembershipController {
   })
   createMember(@Body() dto: MemberFieldsDto, @CurrentAdmin() admin: AdminUser) {
     return this.members
-      .createManual(dto, admin.email)
-      .then((member) => this.members.findById(member._id.toString()));
+      .createManual(dto, admin.email, admin.scope)
+      .then((member) =>
+        this.members.findById(member._id.toString(), admin.scope),
+      );
   }
 
   @Get('members/:id')
@@ -190,8 +201,8 @@ export class MembershipController {
         ),
       ]),
   })
-  getMember(@Param('id') id: string) {
-    return this.members.findById(id);
+  getMember(@Param('id') id: string, @CurrentAdmin() admin: AdminUser) {
+    return this.members.findById(id, admin.scope);
   }
 
   @Patch('members/:id')
@@ -202,16 +213,21 @@ export class MembershipController {
     label: memberNumber,
     skip: MEMBER_SKIP,
   })
-  updateMember(@Param('id') id: string, @Body() dto: UpdateMemberDto) {
-    return this.members.update(id, dto);
+  updateMember(
+    @Param('id') id: string,
+    @Body() dto: UpdateMemberDto,
+    @CurrentAdmin() admin: AdminUser,
+  ) {
+    return this.members.update(id, dto, admin.scope);
   }
 
   @Get('members/:id/documents')
-  memberDocuments(@Param('id') id: string) {
-    return this.documents.listForMember(id);
+  memberDocuments(@Param('id') id: string, @CurrentAdmin() admin: AdminUser) {
+    return this.documents.listForMember(id, admin.scope);
   }
 
   @Post('members/:id/merge')
+  @UseGuards(AllMunicipalitiesGuard)
   @Audited({
     area: 'members',
     action: 'merge',
@@ -224,6 +240,7 @@ export class MembershipController {
   }
 
   @Post('members/:id/duplicates/:otherId/dismiss')
+  @UseGuards(AllMunicipalitiesGuard)
   @Audited({
     area: 'members',
     action: 'dismiss-duplicate',
@@ -248,14 +265,20 @@ export class MembershipController {
   async applicationFile(
     @Param('applicationId') applicationId: string,
     @Param('index', ParseIntPipe) index: number,
+    @CurrentAdmin() admin: AdminUser,
   ) {
-    const path = await this.documents.applicationFilePath(applicationId, index);
+    const path = await this.documents.applicationFilePath(
+      applicationId,
+      index,
+      admin.scope,
+    );
     return pdfStream(path, path.split('/').pop());
   }
 
   // ---- Scanned paper forms ----
 
   @Post('scans')
+  @UseGuards(AllMunicipalitiesGuard)
   @Audited({ area: 'scans', action: 'upload', target: 'result' })
   @UseInterceptors(
     // No storage option: the file is kept in memory until it is checked.
@@ -271,6 +294,7 @@ export class MembershipController {
   }
 
   @Get('scans')
+  @UseGuards(AllMunicipalitiesGuard)
   @Accessed({
     action: 'scans',
     members: ({ result }) =>
@@ -285,6 +309,7 @@ export class MembershipController {
   }
 
   @Get('scans/:id')
+  @UseGuards(AllMunicipalitiesGuard)
   @Accessed({
     action: 'scan',
     members: ({ result }) => scanMember(result),
@@ -294,6 +319,8 @@ export class MembershipController {
     return this.scans.findById(id);
   }
 
+  // Also linked from a member's page, so open to staff whose municipalities
+  // include that member; a scan not yet saved as a member needs all.
   @Get('scans/:id/file')
   @Header('Cache-Control', 'private, no-store')
   @Accessed({
@@ -301,11 +328,24 @@ export class MembershipController {
     members: membersFrom('scannedFormId', 'id'),
     scanId: ({ params }) => params.id,
   })
-  async scanFile(@Param('id') id: string) {
+  async scanFile(@Param('id') id: string, @CurrentAdmin() admin: AdminUser) {
+    if (
+      !admin.scope.all &&
+      !(
+        isValidObjectId(id) &&
+        (await this.members.anyInScope(
+          { 'sources.scannedFormId': new Types.ObjectId(id) },
+          admin.scope,
+        ))
+      )
+    ) {
+      throw new NotFoundException('File not found');
+    }
     return pdfStream(await this.scans.filePath(id), `scan-${id}.pdf`);
   }
 
   @Post('scans/:id/confirm')
+  @UseGuards(AllMunicipalitiesGuard)
   @Audited({
     area: 'scans',
     action: 'confirm',
@@ -320,6 +360,7 @@ export class MembershipController {
   }
 
   @Delete('scans/:id')
+  @UseGuards(AllMunicipalitiesGuard)
   @Audited({ area: 'scans', action: 'delete' })
   deleteScan(@Param('id') id: string) {
     return this.scans.remove(id);

@@ -129,6 +129,22 @@ describe('MemberSyncService', () => {
     expect(fields.phoneNumber).toBe('+389 70 123 456');
   });
 
+  it('gives the member the municipality from the dropdown, or matches the text', () => {
+    const typed = applicationToMemberFields(application() as never);
+    expect(typed.municipalityCode).toBe('karpos');
+    const chosen = applicationToMemberFields(
+      application({
+        municipality: 'Struga',
+        municipalityCode: 'struga',
+      }) as never,
+    );
+    expect(chosen.municipalityCode).toBe('struga');
+    const unknown = applicationToMemberFields(
+      application({ municipality: 'Skopje' }) as never,
+    );
+    expect(unknown.municipalityCode).toBeUndefined();
+  });
+
   describe('scheduling', () => {
     afterEach(() => {
       sync.onModuleDestroy();

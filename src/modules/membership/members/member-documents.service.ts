@@ -5,6 +5,10 @@ import { Model, Types } from 'mongoose';
 import { basename } from 'path';
 import { ApplicationForm } from '../../application-form/application-form.schema';
 import { resolveUploadPath } from '../uploads';
+import {
+  EVERY_MUNICIPALITY,
+  MunicipalityScope,
+} from '../../auth/municipality-scope';
 import { MembersService } from './members.service';
 
 export interface MemberDocumentLink {
@@ -25,8 +29,11 @@ export class MemberDocumentsService {
     private readonly membersService: MembersService,
   ) {}
 
-  async listForMember(memberId: string): Promise<MemberDocumentLink[]> {
-    const member = await this.membersService.findById(memberId);
+  async listForMember(
+    memberId: string,
+    scope: MunicipalityScope = EVERY_MUNICIPALITY,
+  ): Promise<MemberDocumentLink[]> {
+    const member = await this.membersService.findById(memberId, scope);
     const documents: MemberDocumentLink[] = [];
 
     for (const source of member.sources) {
@@ -58,8 +65,23 @@ export class MemberDocumentsService {
     return documents;
   }
 
-  async applicationFilePath(applicationId: string, index: number) {
+  // Outside the scope, or not yet a member, is "not found" for staff who do
+  // not see every municipality.
+  async applicationFilePath(
+    applicationId: string,
+    index: number,
+    scope: MunicipalityScope = EVERY_MUNICIPALITY,
+  ) {
     if (!Types.ObjectId.isValid(applicationId)) {
+      throw new NotFoundException('File not found');
+    }
+    if (
+      !scope.all &&
+      !(await this.membersService.anyInScope(
+        { 'sources.applicationId': new Types.ObjectId(applicationId) },
+        scope,
+      ))
+    ) {
       throw new NotFoundException('File not found');
     }
     const application = await this.applicationModel

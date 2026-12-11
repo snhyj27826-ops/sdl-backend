@@ -1,4 +1,8 @@
 import {
+  findMunicipality,
+  matchMunicipality,
+} from '../../../common/municipalities/municipalities';
+import {
   Injectable,
   Logger,
   OnModuleDestroy,
@@ -146,6 +150,11 @@ export function applicationToMemberFields(
     idCardNumber: application.idCardNumber,
     address: cyrillic.addressCyrillic,
     municipality: cyrillic.municipalityCyrillic,
+    // Applications sent before the dropdown have only the typed text.
+    municipalityCode:
+      findMunicipality(application.municipalityCode)?.code ??
+      matchMunicipality(cyrillic.municipalityCyrillic)?.code ??
+      matchMunicipality(application.municipality)?.code,
     phoneNumber: application.phoneNumber,
     email: application.email,
     education: cyrillic.educationCyrillic,

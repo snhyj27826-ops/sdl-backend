@@ -18,10 +18,20 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { ALL_PERMISSIONS } from '../auth/roles.enum';
 import { StepUpGuard } from '../auth/step-up.guard';
 import { AdminUser, CurrentAdmin } from '../membership/admin-user';
-import { CreateStaffDto, SetPermissionsDto } from './staff.dto';
+import {
+  CreateStaffDto,
+  SetMunicipalitiesDto,
+  SetPermissionsDto,
+} from './staff.dto';
 import { StaffService } from './staff.service';
 
 const email = (record: Plain) => record.email;
+const municipalities = (record: Plain | null) =>
+  record?.allMunicipalities
+    ? 'all'
+    : Array.isArray(record?.assignedMunicipalities)
+      ? (record.assignedMunicipalities as string[]).join(', ')
+      : undefined;
 const permissions = (record: Plain | null) =>
   Array.isArray(record?.permissions)
     ? (record.permissions as string[]).join(', ')
@@ -79,6 +89,31 @@ export class StaffController {
     @Body() dto: SetPermissionsDto,
   ) {
     return this.staff.setPermissions(admin.userId, id, dto.permissions);
+  }
+
+  @Patch(':id/municipalities')
+  @UseGuards(StepUpGuard)
+  @Audited({
+    area: 'staff',
+    action: 'municipalities',
+    model: 'User',
+    label: email,
+    meta: ({ before, after }) => ({
+      from: municipalities(before),
+      to: municipalities(after),
+    }),
+  })
+  setMunicipalities(
+    @CurrentAdmin() admin: AdminUser,
+    @Param('id') id: string,
+    @Body() dto: SetMunicipalitiesDto,
+  ) {
+    return this.staff.setMunicipalities(
+      admin.userId,
+      id,
+      dto.allMunicipalities,
+      dto.municipalities,
+    );
   }
 
   // A new emailed link to choose a password; the current one stops working.

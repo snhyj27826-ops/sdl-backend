@@ -17,6 +17,7 @@ import { LinkPreviewModule } from './modules/link-preview/link-preview.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { VolunteersModule } from './modules/volunteers/volunteers.module';
+import { MunicipalitiesModule } from './common/municipalities/municipalities.controller';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { VolunteersModule } from './modules/volunteers/volunteers.module';
     AuditModule,
     StaffModule,
     VolunteersModule,
+    MunicipalitiesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

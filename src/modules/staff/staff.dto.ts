@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsNotEmpty,
@@ -10,6 +11,10 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
+import {
+  MUNICIPALITY_CODES,
+  MUNICIPALITIES,
+} from '../../common/municipalities/municipalities';
 import { ALL_PERMISSIONS, PERMISSIONS } from '../auth/roles.enum';
 
 export const GRANTABLE = [...PERMISSIONS, ALL_PERMISSIONS] as const;
@@ -38,6 +43,25 @@ export class SetPermissionsDto {
   @ArrayMaxSize(GRANTABLE.length)
   @IsIn(GRANTABLE, { each: true })
   permissions: string[];
+}
+
+// Whose members and volunteers the account sees. With `allMunicipalities`
+// the list is ignored and stored empty. Codes are kept in the list's order.
+export class SetMunicipalitiesDto {
+  @IsBoolean()
+  allMunicipalities: boolean;
+
+  @Transform(({ value, obj }) => {
+    if (obj?.allMunicipalities === true) return [];
+    if (!Array.isArray(value)) return value;
+    const order = (code: unknown) =>
+      MUNICIPALITIES.findIndex((m) => m.code === code);
+    return [...new Set(value)].sort((a, b) => order(a) - order(b));
+  })
+  @IsArray()
+  @ArrayMaxSize(MUNICIPALITY_CODES.length)
+  @IsIn(MUNICIPALITY_CODES, { each: true })
+  municipalities: string[];
 }
 
 export class CreateStaffDto extends SetPermissionsDto {

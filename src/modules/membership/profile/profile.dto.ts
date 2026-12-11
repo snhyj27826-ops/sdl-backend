@@ -41,25 +41,6 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(200)
   partyRole?: string;
-
-  // Trimmed, blanks and repeats dropped.
-  @Transform(({ value }) =>
-    Array.isArray(value)
-      ? [
-          ...new Set(
-            value.map((item) =>
-              typeof item === 'string' ? item.trim() : item,
-            ),
-          ),
-        ].filter((item) => item !== '')
-      : value,
-  )
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(100)
-  @IsString({ each: true })
-  @MaxLength(100, { each: true })
-  municipalities?: string[];
 }
 
 export class ChangePasswordDto {

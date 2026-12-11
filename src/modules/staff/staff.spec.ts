@@ -235,6 +235,36 @@ describe('staff accounts', () => {
       expect(await sessions(ana)).toBe(1);
     });
 
+    it('sets whose members an account sees, starting with nobody', async () => {
+      const owner = await account('owner@sdl.mk', ['all']);
+      const ana = await account('ana@sdl.mk', ['members']);
+      const listed = async () =>
+        (await staff.list(id(owner))).find((a) => a.email === 'ana@sdl.mk');
+
+      expect(await listed()).toMatchObject({
+        allMunicipalities: false,
+        assignedMunicipalities: [],
+      });
+      expect(
+        await staff.setMunicipalities(id(owner), id(ana), false, [
+          'kumanovo',
+          'staro-nagoricane',
+        ]),
+      ).toMatchObject({
+        allMunicipalities: false,
+        assignedMunicipalities: ['kumanovo', 'staro-nagoricane'],
+      });
+      expect(
+        await staff.setMunicipalities(id(owner), id(ana), true, []),
+      ).toMatchObject({ allMunicipalities: true, assignedMunicipalities: [] });
+      expect(
+        await staff.setMunicipalities(id(owner), id(ana), false, []),
+      ).toMatchObject({ allMunicipalities: false, assignedMunicipalities: [] });
+      await expect(
+        staff.setMunicipalities(id(owner), id(owner), true, []),
+      ).rejects.toMatchObject({ response: { reason: 'self' } });
+    });
+
     it('a new invitation replaces the password and the earlier link', async () => {
       const owner = await account('owner@sdl.mk', ['all']);
       const ana = await account('ana@sdl.mk', ['videos'], {

@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
 import { Injectable } from '@nestjs/common';
 import { UserService } from '../user/user.service';
+import { scopeOf } from './municipality-scope';
 import { sessionVersion } from './sessions';
 
 @Injectable()
@@ -40,6 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: payload.username,
       role: user.role,
       permissions: user.permissions ?? [],
+      scope: scopeOf(user),
     };
   }
 }

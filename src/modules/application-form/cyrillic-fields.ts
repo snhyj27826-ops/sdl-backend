@@ -5,7 +5,9 @@ import {
 
 // Free-text application fields that are printed in Cyrillic, and how each is
 // converted. Email, phone, EMBG and the ID card number are left as typed.
-// Mirrors CYRILLIC_FIELDS in the frontend application form.
+// Mirrors CYRILLIC_FIELDS in the frontend application form, except
+// `municipality`: the website now sends it from a list (municipalityCode)
+// and the PDF gets the official name, but older pages may still type it.
 export const CYRILLIC_FIELDS = {
   firstName: 'firstName',
   fathersName: 'firstName',
