@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { getModelToken } from '@nestjs/mongoose';
 import { plainToInstance } from 'class-transformer';
@@ -60,8 +60,14 @@ describe('CreateVolunteerDto', () => {
     expect(fails({ message: 'x'.repeat(2001) })).toBe(true);
   });
 
-  it('lets staff set only the status and a note', () => {
+  it('lets staff set only the status, a note and the municipality', () => {
     expect(errors(UpdateVolunteerDto, { status: 'contacted' })).toEqual([]);
+    expect(errors(UpdateVolunteerDto, { municipalityCode: 'stip' })).toEqual(
+      [],
+    );
+    expect(
+      errors(UpdateVolunteerDto, { municipalityCode: 'atlantis' }),
+    ).not.toEqual([]);
     expect(errors(UpdateVolunteerDto, { status: 'gone' })).not.toEqual([]);
     expect(errors(UpdateVolunteerDto, { email: 'a@b.mk' })).not.toEqual([]);
   });
@@ -136,6 +142,58 @@ describe('VolunteersService', () => {
     expect(await service.remove(id)).toEqual({ deleted: true });
     await expect(service.remove(id)).rejects.toThrow(NotFoundException);
   });
+
+  it('matches the typed municipality, and prefers the dropdown code', async () => {
+    await create();
+    expect((await service.findAll())[0]).toMatchObject({
+      municipality: 'Куманово',
+      municipalityCode: 'kumanovo',
+    });
+    await service.create(
+      plainToInstance(CreateVolunteerDto, {
+        ...form,
+        municipality: 'Stip',
+        municipalityCode: 'stip',
+      }),
+    );
+    await service.create(
+      plainToInstance(CreateVolunteerDto, { ...form, municipality: 'Скопје' }),
+    );
+    const unmatched = (await service.findAll()).find(
+      (v) => v.municipality === 'Скопје',
+    );
+    expect(unmatched?.municipalityCode).toBeUndefined();
+    expect(
+      (await service.findAll()).filter((v) => v.municipalityCode === 'stip'),
+    ).toHaveLength(1);
+  });
+
+  it('shows, changes and deletes only sign-ups in the scope', async () => {
+    await create();
+    const [saved] = await service.findAll();
+    const id = String(saved._id);
+    const kumanovo = { all: false, municipalities: ['kumanovo'] };
+    const bitola = { all: false, municipalities: ['bitola'] };
+
+    expect(await service.findAll(bitola)).toEqual([]);
+    expect(await service.findAll({ all: false, municipalities: [] })).toEqual(
+      [],
+    );
+    expect(await service.findAll(kumanovo)).toHaveLength(1);
+    await expect(
+      service.update(id, { status: 'contacted' }, bitola),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      service.update(id, { municipalityCode: 'bitola' }, kumanovo),
+    ).rejects.toThrow(ForbiddenException);
+    expect(
+      await service.update(id, { municipalityCode: 'bitola' }),
+    ).toMatchObject({ municipalityCode: 'bitola', municipality: 'Битола' });
+    await expect(service.remove(id, kumanovo)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(await service.remove(id, bitola)).toEqual({ deleted: true });
+  });
 });
 
 describe('VolunteersAdminController', () => {
@@ -165,13 +223,25 @@ describe('volunteer controllers', () => {
       received: true,
     });
     const admin = new VolunteersAdminController(service);
-    expect(await admin.findAll()).toEqual([]);
-    expect(await admin.update('a', { status: 'contacted' })).toEqual({
+    const staff = {
+      userId: 'u1',
+      email: 'a@sdl.mk',
+      role: 'staff',
+      permissions: ['volunteers'],
+      scope: { all: false, municipalities: ['kumanovo'] },
+    };
+    expect(await admin.findAll(staff)).toEqual([]);
+    expect(await admin.update('a', { status: 'contacted' }, staff)).toEqual({
       status: 'contacted',
     });
-    expect(await admin.remove('a')).toEqual({ deleted: true });
+    expect(await admin.remove('a', staff)).toEqual({ deleted: true });
     expect(service.create).toHaveBeenCalledWith(dto);
-    expect(service.update).toHaveBeenCalledWith('a', { status: 'contacted' });
-    expect(service.remove).toHaveBeenCalledWith('a');
+    expect(service.findAll).toHaveBeenCalledWith(staff.scope);
+    expect(service.update).toHaveBeenCalledWith(
+      'a',
+      { status: 'contacted' },
+      staff.scope,
+    );
+    expect(service.remove).toHaveBeenCalledWith('a', staff.scope);
   });
 });

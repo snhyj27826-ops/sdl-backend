@@ -13,6 +13,7 @@ import {
 import { PdfService } from './pdf/pdf.service';
 import { PartyRulesPdfService } from './party-rules-pdf/party-rules-pdf.service';
 import { CreateApplicationDto } from './application-form.dto';
+import { findMunicipality } from '../../common/municipalities/municipalities';
 import { resolveCyrillicFields } from './cyrillic-fields';
 
 const APPLICATION_RECIPIENT = 'info@sdl.org.mk';
@@ -42,6 +43,11 @@ export class ApplicationFormService {
       ...submitted,
       ...resolveCyrillicFields(submitted),
     };
+    // A municipality from the dropdown is printed with its official name.
+    const municipality = findMunicipality(submitted.municipalityCode);
+    if (municipality) {
+      dto.municipalityCyrillic = municipality.mk;
+    }
 
     // 1. Save the application. `delivery` is always set server-side so a
     // client can never pre-mark the email as sent.

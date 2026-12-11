@@ -16,6 +16,7 @@ import { Audited } from '../audit/audited.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { Permission } from '../auth/roles.enum';
+import { AdminUser, CurrentAdmin } from '../membership/admin-user';
 import { CreateVolunteerDto, UpdateVolunteerDto } from './volunteer.dto';
 import { VolunteersService } from './volunteers.service';
 
@@ -37,7 +38,8 @@ export class VolunteersController {
   }
 }
 
-// sdl-admin: staff with the `volunteers` permission. Personal data, so the
+// sdl-admin: staff with the `volunteers` permission, and of the sign-ups
+// only those in their municipalities (admin.scope). Personal data, so the
 // audit log keeps which fields changed, never their values.
 @Controller('admin/volunteers')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -48,19 +50,23 @@ export class VolunteersAdminController {
 
   @Get()
   @Accessed({ action: 'volunteers', members: () => [] })
-  findAll() {
-    return this.volunteers.findAll();
+  findAll(@CurrentAdmin() admin: AdminUser) {
+    return this.volunteers.findAll(admin.scope);
   }
 
   @Patch(':id')
   @Audited({ area: 'volunteers', action: 'update', model: 'Volunteer' })
-  update(@Param('id') id: string, @Body() dto: UpdateVolunteerDto) {
-    return this.volunteers.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateVolunteerDto,
+    @CurrentAdmin() admin: AdminUser,
+  ) {
+    return this.volunteers.update(id, dto, admin.scope);
   }
 
   @Delete(':id')
   @Audited({ area: 'volunteers', action: 'delete', model: 'Volunteer' })
-  remove(@Param('id') id: string) {
-    return this.volunteers.remove(id);
+  remove(@Param('id') id: string, @CurrentAdmin() admin: AdminUser) {
+    return this.volunteers.remove(id, admin.scope);
   }
 }

@@ -6,7 +6,6 @@ import * as bcrypt from 'bcrypt';
 import { Model, Types } from 'mongoose';
 import { createMongoTestingModule } from '../../../test-utils/mongo-memory';
 import { User, UserSchema } from '../../user/user.schema';
-import { Member, MemberSchema } from '../members/member.schema';
 import { UpdateProfileDto } from './profile.dto';
 import { ProfileService } from './profile.service';
 
@@ -16,19 +15,14 @@ describe('ProfileService', () => {
   let db: Awaited<ReturnType<typeof createMongoTestingModule>>;
   let service: ProfileService;
   let users: Model<User>;
-  let members: Model<Member>;
 
   beforeAll(async () => {
     db = await createMongoTestingModule(
-      [
-        { name: User.name, schema: UserSchema },
-        { name: Member.name, schema: MemberSchema },
-      ],
+      [{ name: User.name, schema: UserSchema }],
       [ProfileService],
     );
     service = db.module.get(ProfileService);
     users = db.module.get(getModelToken(User.name));
-    members = db.module.get(getModelToken(Member.name));
   });
 
   afterEach(() => db.clear());
@@ -60,7 +54,7 @@ describe('ProfileService', () => {
       lastName: '',
       phoneNumber: '',
       partyRole: '',
-      municipalities: [],
+      scope: { all: false, municipalities: [] },
       twoFactorEnabledAt: new Date('2026-12-01'),
     });
   });
@@ -83,7 +77,6 @@ describe('ProfileService', () => {
       firstName: 'Ана',
       lastName: 'Петрова',
       phoneNumber: '',
-      municipalities: ['Куманово', 'Старо Нагоричане'],
     });
 
     expect(profile).toMatchObject({
@@ -91,7 +84,6 @@ describe('ProfileService', () => {
       lastName: 'Петрова',
       phoneNumber: '',
       partyRole: 'Член',
-      municipalities: ['Куманово', 'Старо Нагоричане'],
       twoFactorEnabledAt: null,
     });
     const stored = await users.findById(id).lean();
@@ -99,19 +91,33 @@ describe('ProfileService', () => {
     expect(stored.role).toBe('staff');
   });
 
-  it('cleans the municipality list and rejects unknown fields', async () => {
-    const dto = plainToInstance(UpdateProfileDto, {
-      firstName: '  Ана ',
-      municipalities: [' Куманово ', '', 'Куманово', 'Центар'],
-    });
+  it('trims fields; municipalities are set by owners only', async () => {
+    const dto = plainToInstance(UpdateProfileDto, { firstName: '  Ана ' });
     expect(await validate(dto)).toEqual([]);
     expect(dto.firstName).toBe('Ана');
-    expect(dto.municipalities).toEqual(['Куманово', 'Центар']);
 
     const blank = plainToInstance(UpdateProfileDto, { lastName: '  ' });
     expect(await validate(blank)).toHaveLength(1);
-    const notList = plainToInstance(UpdateProfileDto, { municipalities: 'x' });
-    expect(await validate(notList)).toHaveLength(1);
+    const scope = plainToInstance(UpdateProfileDto, {
+      assignedMunicipalities: ['kumanovo'],
+      allMunicipalities: true,
+    });
+    expect(
+      await validate(scope, { whitelist: true, forbidNonWhitelisted: true }),
+    ).toHaveLength(2);
+  });
+
+  it('shows the scope an owner set, and everyone for owners', async () => {
+    const local = await admin({ assignedMunicipalities: ['kumanovo'] });
+    expect((await service.get(local)).scope).toEqual({
+      all: false,
+      municipalities: ['kumanovo'],
+    });
+    await users.updateOne({ _id: local }, { permissions: ['all'] });
+    expect((await service.get(local)).scope).toEqual({
+      all: true,
+      municipalities: [],
+    });
   });
 
   describe('changePassword', () => {
@@ -147,19 +153,5 @@ describe('ProfileService', () => {
         }),
       ).rejects.toMatchObject({ response: { reason: 'same-password' } });
     });
-  });
-
-  it('suggests the municipalities used on members, sorted and unique', async () => {
-    await members.collection.insertMany([
-      { memberNumber: 'SDL-1', municipality: 'Центар' },
-      { memberNumber: 'SDL-2', municipality: 'Аеродром ' },
-      { memberNumber: 'SDL-3', municipality: 'Аеродром' },
-      { memberNumber: 'SDL-4', municipality: '' },
-      { memberNumber: 'SDL-5', firstName: 'без општина' },
-    ]);
-    expect(await service.municipalitySuggestions()).toEqual([
-      'Аеродром',
-      'Центар',
-    ]);
   });
 });

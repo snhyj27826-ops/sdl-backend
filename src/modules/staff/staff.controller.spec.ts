@@ -9,6 +9,7 @@ describe('StaffController', () => {
     email: 'owner@sdl.mk',
     role: 'staff',
     permissions: ['all'],
+    scope: { all: true, municipalities: [] },
   };
   const staff = {
     list: jest.fn().mockResolvedValue('list'),

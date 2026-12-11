@@ -87,9 +87,15 @@ export class User {
   @Prop()
   partyRole?: string;
 
-  // Municipalities the admin is responsible for.
+  // Whose members and volunteers the account may see; set by owners in
+  // sdl-admin, never by the person (see auth/municipality-scope.ts).
+  // `allMunicipalities` is for e.g. the party president; otherwise only the
+  // assigned municipality codes. Neither set means nobody.
+  @Prop()
+  allMunicipalities?: boolean;
+
   @Prop({ type: [String], default: undefined })
-  municipalities?: string[];
+  assignedMunicipalities?: string[];
 
   @Prop({ type: TwoFactorSchema, default: () => ({}) })
   twoFactor: TwoFactor;

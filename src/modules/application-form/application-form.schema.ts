@@ -89,6 +89,9 @@ export class ApplicationForm {
   @Prop({ required: true })
   municipality: string;
 
+  @Prop()
+  municipalityCode?: string;
+
   @Prop({ required: true })
   phoneNumber: string;
 

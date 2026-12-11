@@ -370,6 +370,7 @@ describe('JwtStrategy', () => {
       email: 'a@b.c',
       role: 'staff',
       permissions: ['videos'],
+      scope: { all: false, municipalities: [] },
     });
   });
 

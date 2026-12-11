@@ -13,6 +13,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { LOCALES } from '../../common/localization/localization';
+import { MUNICIPALITY_CODES } from '../../common/municipalities/municipalities';
 import {
   VOLUNTEER_INTERESTS,
   VOLUNTEER_STATUSES,
@@ -36,6 +37,11 @@ export class CreateVolunteerDto {
   @IsNotEmpty()
   @MaxLength(100)
   municipality: string;
+
+  // From the website's dropdown; optional for pages loaded before it.
+  @IsOptional()
+  @IsIn(MUNICIPALITY_CODES)
+  municipalityCode?: string;
 
   // Digits, spaces and + ( ) / - only.
   @Transform(trim)
@@ -73,6 +79,11 @@ export class UpdateVolunteerDto {
   @IsOptional()
   @IsIn(VOLUNTEER_STATUSES)
   status?: VolunteerStatus;
+
+  // Only staff who see every municipality may change it.
+  @IsOptional()
+  @IsIn(MUNICIPALITY_CODES)
+  municipalityCode?: string;
 
   @IsOptional()
   @Transform(trim)

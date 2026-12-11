@@ -6,10 +6,10 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { Model } from 'mongoose';
+import { MunicipalityScope, scopeOf } from '../../auth/municipality-scope';
 import { Role } from '../../auth/roles.enum';
 import { END_SESSIONS } from '../../auth/sessions';
 import { User } from '../../user/user.schema';
-import { Member } from '../members/member.schema';
 import { ChangePasswordDto, UpdateProfileDto } from './profile.dto';
 
 export interface AdminProfile {
@@ -20,7 +20,8 @@ export interface AdminProfile {
   lastName: string;
   phoneNumber: string;
   partyRole: string;
-  municipalities: string[];
+  // Set by owners: whose members the account sees.
+  scope: MunicipalityScope;
   twoFactorEnabledAt: Date | null;
 }
 
@@ -29,10 +30,7 @@ const OPTIONAL_TEXT = ['phoneNumber', 'partyRole'] as const;
 // The signed-in staff member's own details.
 @Injectable()
 export class ProfileService {
-  constructor(
-    @InjectModel(User.name) private readonly users: Model<User>,
-    @InjectModel(Member.name) private readonly members: Model<Member>,
-  ) {}
+  constructor(@InjectModel(User.name) private readonly users: Model<User>) {}
 
   async get(userId: string): Promise<AdminProfile> {
     return toProfile(await this.load(userId));
@@ -46,9 +44,6 @@ export class ProfileService {
     for (const key of OPTIONAL_TEXT) {
       if (dto[key] === '') unset[key] = 1;
       else if (dto[key] !== undefined) set[key] = dto[key];
-    }
-    if (dto.municipalities !== undefined) {
-      set.municipalities = dto.municipalities;
     }
 
     const user = await this.users
@@ -96,16 +91,6 @@ export class ProfileService {
       .exec();
   }
 
-  // Municipalities already used on member records, for suggestions.
-  async municipalitySuggestions(): Promise<string[]> {
-    const values = await this.members.distinct('municipality').exec();
-    return (values as unknown[])
-      .filter((value): value is string => typeof value === 'string')
-      .map((value) => value.trim())
-      .filter((value, index, all) => value && all.indexOf(value) === index)
-      .sort((a, b) => a.localeCompare(b, 'mk'));
-  }
-
   private async load(userId: string) {
     const user = await this.users
       .findOne({ _id: userId, role: Role.Staff })
@@ -126,7 +111,7 @@ function toProfile(user: User): AdminProfile {
     lastName: user.lastName ?? '',
     phoneNumber: user.phoneNumber ?? '',
     partyRole: user.partyRole ?? '',
-    municipalities: user.municipalities ?? [],
+    scope: scopeOf(user),
     twoFactorEnabledAt: user.twoFactor?.enabled
       ? (user.twoFactor.enabledAt ?? null)
       : null,

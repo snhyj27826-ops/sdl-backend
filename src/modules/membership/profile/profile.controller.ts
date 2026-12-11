@@ -66,10 +66,4 @@ export class ProfileController {
       await this.profile.changePassword(admin.userId, dto),
     );
   }
-
-  // Municipalities already on member records, suggested on the profile page.
-  @Get('municipalities')
-  municipalities() {
-    return this.profile.municipalitySuggestions();
-  }
 }

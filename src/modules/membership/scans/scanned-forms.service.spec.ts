@@ -102,6 +102,7 @@ describe('ScannedFormsService', () => {
     const fields = {
       firstName: 'Ана',
       lastName: 'Петрова',
+      municipalityCode: 'kumanovo',
       memberSince: new Date('2026-11-30'),
     };
 
@@ -163,7 +164,11 @@ describe('ScannedFormsService', () => {
 
     it('keeps forms that belong to a member', async () => {
       const id = await uploaded();
-      await service.confirm(id, { firstName: 'А', lastName: 'Б' }, 'a');
+      await service.confirm(
+        id,
+        { firstName: 'А', lastName: 'Б', municipalityCode: 'kumanovo' },
+        'a',
+      );
       await expect(service.remove(id)).rejects.toThrow(/belongs to a member/);
     });
   });

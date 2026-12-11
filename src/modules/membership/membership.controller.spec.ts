@@ -1,6 +1,8 @@
-import { StreamableFile } from '@nestjs/common';
+import { NotFoundException, StreamableFile } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '../../common/decorators/permissions.decorator';
+import { AllMunicipalitiesGuard } from '../auth/all-municipalities.guard';
 import { Permission } from '../auth/roles.enum';
 import { MembershipController } from './membership.controller';
 
@@ -10,6 +12,7 @@ describe('MembershipController', () => {
     email: 'admin@sdl.mk',
     role: 'staff',
     permissions: ['members'],
+    scope: { all: true, municipalities: [] },
   };
   const members = {
     list: jest.fn().mockResolvedValue('list'),
@@ -23,6 +26,7 @@ describe('MembershipController', () => {
     update: jest.fn().mockResolvedValue('updated'),
     merge: jest.fn().mockResolvedValue('merged'),
     dismissDuplicate: jest.fn().mockResolvedValue('dismissed'),
+    anyInScope: jest.fn(),
   };
   const documents = {
     listForMember: jest.fn().mockResolvedValue('docs'),
@@ -53,18 +57,34 @@ describe('MembershipController', () => {
     ]);
   });
 
-  it('delegates member endpoints', async () => {
-    const fields = { firstName: 'А', lastName: 'Б' };
-    expect(await controller.listMembers({ search: 'x' })).toBe('list');
-    expect(await controller.stats()).toBe('stats');
-    expect(await controller.monthlyJoins()).toBe('monthly');
+  it("delegates member endpoints with the admin's scope", async () => {
+    const fields = {
+      firstName: 'А',
+      lastName: 'Б',
+      municipalityCode: 'kumanovo',
+    };
+    const scope = admin.scope;
+    expect(await controller.listMembers({ search: 'x' }, admin)).toBe('list');
+    expect(members.list).toHaveBeenCalledWith({ search: 'x' }, scope);
+    expect(await controller.stats(admin)).toBe('stats');
+    expect(members.stats).toHaveBeenCalledWith(scope);
+    expect(await controller.monthlyJoins(admin)).toBe('monthly');
+    expect(members.monthlyJoins).toHaveBeenCalledWith(scope);
     expect(await controller.duplicates()).toBe('dups');
     expect(await controller.createMember(fields, admin)).toBe('member');
-    expect(members.createManual).toHaveBeenCalledWith(fields, 'admin@sdl.mk');
-    expect(members.findById).toHaveBeenCalledWith('m1');
-    expect(await controller.getMember('m1')).toBe('member');
-    expect(await controller.updateMember('m1', { notes: 'x' })).toBe('updated');
-    expect(await controller.memberDocuments('m1')).toBe('docs');
+    expect(members.createManual).toHaveBeenCalledWith(
+      fields,
+      'admin@sdl.mk',
+      scope,
+    );
+    expect(members.findById).toHaveBeenCalledWith('m1', scope);
+    expect(await controller.getMember('m1', admin)).toBe('member');
+    expect(await controller.updateMember('m1', { notes: 'x' }, admin)).toBe(
+      'updated',
+    );
+    expect(members.update).toHaveBeenCalledWith('m1', { notes: 'x' }, scope);
+    expect(await controller.memberDocuments('m1', admin)).toBe('docs');
+    expect(documents.listForMember).toHaveBeenCalledWith('m1', scope);
     expect(await controller.merge('m1', { intoId: 'm2' })).toBe('merged');
     expect(members.merge).toHaveBeenCalledWith('m1', 'm2');
     expect(await controller.dismissDuplicate('m1', 'm2')).toBe('dismissed');
@@ -83,11 +103,57 @@ describe('MembershipController', () => {
     expect(
       await controller.confirmScan(
         's1',
-        { firstName: 'А', lastName: 'Б' },
+        { firstName: 'А', lastName: 'Б', municipalityCode: 'kumanovo' },
         admin,
       ),
     ).toBe('confirmed');
     expect(await controller.deleteScan('s1')).toBe('removed');
+  });
+
+  it('keeps screens across municipalities for staff who see them all', () => {
+    const guarded = Object.getOwnPropertyNames(MembershipController.prototype)
+      .filter((name) =>
+        (
+          Reflect.getMetadata(
+            GUARDS_METADATA,
+            MembershipController.prototype[name as keyof MembershipController],
+          ) ?? []
+        ).includes(AllMunicipalitiesGuard),
+      )
+      .sort();
+    expect(guarded).toEqual([
+      'confirmScan',
+      'deleteScan',
+      'dismissDuplicate',
+      'duplicates',
+      'getScan',
+      'listScans',
+      'merge',
+      'runSync',
+      'upload',
+    ]);
+  });
+
+  it('opens a scan file to local staff only for their own members', async () => {
+    const local = {
+      ...admin,
+      scope: { all: false, municipalities: ['kumanovo'] },
+    };
+    const id = '64b000000000000000000001';
+    members.anyInScope.mockResolvedValueOnce(false);
+    await expect(controller.scanFile(id, local)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(members.anyInScope).toHaveBeenCalledWith(
+      { 'sources.scannedFormId': expect.anything() },
+      local.scope,
+    );
+    await expect(controller.scanFile('not-an-id', local)).rejects.toThrow(
+      NotFoundException,
+    );
+    members.anyInScope.mockResolvedValueOnce(true);
+    const file = await controller.scanFile(id, local);
+    file.getStream().destroy();
   });
 
   it('only passes known scan statuses on', async () => {
@@ -97,7 +163,7 @@ describe('MembershipController', () => {
   });
 
   it('streams PDFs', async () => {
-    const scan = await controller.scanFile('s1');
+    const scan = await controller.scanFile('s1', admin);
     expect(scan).toBeInstanceOf(StreamableFile);
     expect(scan.getHeaders()).toMatchObject({
       type: 'application/pdf',
@@ -105,8 +171,12 @@ describe('MembershipController', () => {
     });
     scan.getStream().destroy();
 
-    const application = await controller.applicationFile('a1', 0);
-    expect(documents.applicationFilePath).toHaveBeenCalledWith('a1', 0);
+    const application = await controller.applicationFile('a1', 0, admin);
+    expect(documents.applicationFilePath).toHaveBeenCalledWith(
+      'a1',
+      0,
+      admin.scope,
+    );
     expect(application.getHeaders().disposition).toBe(
       'inline; filename="membership.controller.spec.ts"',
     );

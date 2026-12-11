@@ -14,6 +14,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { MUNICIPALITY_CODES } from '../../../common/municipalities/municipalities';
 import { MemberSourceType } from './member.schema';
 
 // Surrounding whitespace is dropped before validation.
@@ -53,7 +54,11 @@ export class MemberFieldsDto {
 
   @OptionalText() idCardNumber?: string;
   @OptionalText() address?: string;
-  @OptionalText() municipality?: string;
+
+  // From the fixed list; required for every new member.
+  @IsIn(MUNICIPALITY_CODES)
+  municipalityCode: string;
+
   @OptionalText() phoneNumber?: string;
 
   @Trim()
@@ -104,7 +109,10 @@ export class UpdateMemberDto {
 
   @OptionalText() idCardNumber?: string;
   @OptionalText() address?: string;
-  @OptionalText() municipality?: string;
+
+  // Only staff who see every municipality may change it.
+  @IsOptional() @IsIn(MUNICIPALITY_CODES) municipalityCode?: string;
+
   @OptionalText() phoneNumber?: string;
 
   @Trim()
@@ -137,6 +145,11 @@ export class ListMembersQueryDto {
   @IsOptional()
   @IsIn(['website', 'paper', 'manual'])
   source?: MemberSourceType;
+
+  // A municipality code, or `none` for members without one yet.
+  @IsOptional()
+  @IsIn([...MUNICIPALITY_CODES, 'none'])
+  municipality?: string;
 
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
 

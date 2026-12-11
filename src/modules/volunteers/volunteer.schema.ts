@@ -27,6 +27,11 @@ export class Volunteer {
   @Prop({ required: true, trim: true, maxlength: 100 })
   municipality: string;
 
+  // From the fixed list; decides which staff see the sign-up. Missing when
+  // the typed text matched no municipality.
+  @Prop({ index: true })
+  municipalityCode?: string;
+
   @Prop({ required: true, trim: true, maxlength: 40 })
   phone: string;
 
