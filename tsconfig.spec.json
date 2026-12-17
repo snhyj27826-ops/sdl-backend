@@ -1,0 +1,10 @@
+// Only for the tests (ts-jest). ts-jest ignores the "exports" of packages and
+// so picks sharp's ES module types, which `import sharp = require('sharp')`
+// can't call. Keep this out of tsconfig.json: nest build rewrites imports to
+// match `paths`.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "sharp": ["./node_modules/sharp/dist/index.d.cts"] }
+  }
+}
